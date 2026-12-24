@@ -61,6 +61,8 @@ export interface MessageRecord {
   /** Delivery state of my own messages; "sent" means handed to the channel. */
   status?: "queued" | "sending" | "sent" | "delivered" | "failed";
   unread?: boolean;
+  /** Set on the entry a finished call leaves in the chat. */
+  call?: { video: boolean; outcome: "answered" | "missed" | "declined"; seconds: number };
   /** The sender's id for a received message, used to ignore resends. */
   remoteId?: string;
   attachment?: Attachment;

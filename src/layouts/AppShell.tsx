@@ -35,6 +35,9 @@ export function AppShell() {
     return () => document.removeEventListener("keydown", handler);
   }, []);
 
+  // An open chat takes the whole screen on phones.
+  const inChat = /^\/chats\/.+/.test(pathname);
+
   if (!profileCheck.resolved) return null;
   // Informational pages stay reachable without a profile — search crawlers
   // (which never have one) would otherwise be redirected off every public
@@ -47,12 +50,12 @@ export function AppShell() {
     <div className="flex h-dvh min-h-dvh overflow-hidden bg-bg text-text-primary">
       <Sidebar onOpenCommandPalette={() => setPaletteOpen(true)} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <MobileTopBar onOpenCommandPalette={() => setPaletteOpen(true)} />
-        <main className="flex-1 overflow-y-auto pb-[calc(64px+env(safe-area-inset-bottom))] lg:pb-0">
+        {!inChat && <MobileTopBar onOpenCommandPalette={() => setPaletteOpen(true)} />}
+        <main className={`min-h-0 flex-1 overflow-y-auto lg:pb-0 ${inChat ? "" : "pb-[calc(64px+env(safe-area-inset-bottom))]"}`}>
           <Outlet />
         </main>
       </div>
-      <BottomNav />
+      {!inChat && <BottomNav />}
       <LiveLayer />
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
     </div>

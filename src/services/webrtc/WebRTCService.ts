@@ -10,6 +10,7 @@ const CONTROL_MARKER = "__telepathy_control__";
 type ControlMessage =
   | { marker: typeof CONTROL_MARKER; kind: "sdp"; sdpType: "offer" | "answer"; description: RTCSessionDescriptionInit }
   | { marker: typeof CONTROL_MARKER; kind: "call-end" }
+  | { marker: typeof CONTROL_MARKER; kind: "typing" }
   | { marker: typeof CONTROL_MARKER; kind: "call"; action: CallAction; video: boolean }
   | { marker: typeof CONTROL_MARKER; kind: "chat"; id: string; text: string; isCode: boolean }
   | { marker: typeof CONTROL_MARKER; kind: "ack"; id: string }
@@ -81,6 +82,8 @@ export class WebRTCService {
   private openHandlers = new Set<VoidHandler>();
   private remoteStreamHandlers = new Set<StreamHandler>();
   private callEndHandlers = new Set<VoidHandler>();
+  private typingHandlers = new Set<VoidHandler>();
+  private lastTypingSent = 0;
   /** Messages that arrive before anything is listening yet — e.g. in the
    * gap between a room-creation flow completing and the chat view mounting
    * and subscribing — are queued here rather than dropped. */
@@ -209,6 +212,25 @@ export class WebRTCService {
     };
   }
 
+  onTyping(handler: VoidHandler) {
+    this.typingHandlers.add(handler);
+    return () => {
+      this.typingHandlers.delete(handler);
+    };
+  }
+
+  sendTyping() {
+    if (Date.now() - this.lastTypingSent < 2000) return;
+    this.lastTypingSent = Date.now();
+    this.sendControl({ marker: CONTROL_MARKER, kind: "typing" });
+  }
+
+  /** Swaps the outgoing camera without renegotiating. */
+  async replaceVideoTrack(next: MediaStreamTrack) {
+    const sender = this.pc.getSenders().find((s) => s.track?.kind === "video");
+    await sender?.replaceTrack(next);
+  }
+
   sendContact(secret: string) {
     this.sendControl({ marker: CONTROL_MARKER, kind: "contact", secret });
   }
@@ -246,6 +268,10 @@ export class WebRTCService {
     }
     if (message.kind === "call") {
       this.calls.emit({ action: message.action, video: message.video === true });
+      return;
+    }
+    if (message.kind === "typing") {
+      this.typingHandlers.forEach((h) => h());
       return;
     }
     if (message.kind === "chat") {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Search, X } from "lucide-react";
@@ -10,6 +10,7 @@ import { Composer } from "@/features/chat/components/Composer";
 import { ReportDialog } from "@/features/chat/components/ReportDialog";
 import { ContactStatus } from "@/features/chat/components/ContactStatus";
 import { startCall } from "@/services/calls/calls";
+import { dayLabel } from "@/utils/chatTime";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { IconButton } from "@/components/ui/IconButton";
 import { getConnection, onConnectionsChange } from "@/services/webrtc/activeConnections";
@@ -21,14 +22,25 @@ function draftKey(conversationId: string) {
   return `telepathy:draft:${conversationId}`;
 }
 
+/** Remounts per chat, so drafts and reply state never carry across. */
 export function ConversationView() {
   const { id = "" } = useParams();
+  return <Conversation key={id} id={id} />;
+}
+
+function Conversation({ id }: { id: string }) {
   const navigate = useNavigate();
   const { show } = useToast();
 
   const conversation = useLiveQuery(async () => (await db.conversations.get(id)) ?? null, [id]);
   const messages = useLiveQuery(() => db.messages.where("conversationId").equals(id).sortBy("createdAt"), [id], []);
   const isContact = useLiveQuery(async () => (await db.contacts.where("conversationId").equals(id).count()) > 0, [id], false);
+  // Keep the newest message in view.
+  const endRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: "end" });
+  }, [messages?.length]);
+
   // Anything on screen has been read.
   useEffect(() => {
     const markRead = () => {
@@ -47,6 +59,21 @@ export function ConversationView() {
   // Bumped when a contact reconnects, so the new connection is picked up.
   const [connectionVersion, setConnectionVersion] = useState(0);
   useEffect(() => onConnectionsChange(() => setConnectionVersion((v) => v + 1)), []);
+  const [typing, setTyping] = useState(false);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const off = getConnection(id)?.onTyping(() => {
+      setTyping(true);
+      clearTimeout(timer);
+      timer = setTimeout(() => setTyping(false), 3500);
+    });
+    return () => {
+      off?.();
+      clearTimeout(timer);
+      setTyping(false);
+    };
+  }, [id, connectionVersion]);
+
 
   const [value, setValue] = useState(() => localStorage.getItem(draftKey(id)) ?? "");
   const [replyToId, setReplyToId] = useState<string | null>(null);
@@ -239,6 +266,7 @@ export function ConversationView() {
         avatarDataUrl={conversation.peerAvatarDataUrl}
         sharedInterests={conversation.sharedInterests}
         connectionState={liveState ?? "closed"}
+        typing={typing}
         saved={!!conversation.savedAt}
         onToggleSave={toggleSave}
         onExport={exportConversation}
@@ -278,27 +306,42 @@ export function ConversationView() {
         </div>
       )}
 
-      <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
+      <div className="min-h-0 flex-1 overflow-y-auto bg-[radial-gradient(var(--color-border)_1px,transparent_1px)] px-3 py-2 [background-size:22px_22px] sm:px-6">
         {visibleMessages.length === 0 ? (
           <EmptyState title={query ? "No matches" : "No messages yet"} />
         ) : (
-          visibleMessages.map((m) => (
-            <MessageBubble
-              key={m.id}
-              message={m}
-              progress={progress[m.id]}
-              replyToMessage={m.replyToId ? messageById.get(m.replyToId) : undefined}
-              onReply={setReplyToId}
-              onDelete={deleteMessage}
-              onReact={react}
-            />
-          ))
+          visibleMessages.map((m, i) => {
+            const previous = visibleMessages[i - 1];
+            const newDay = !previous || dayLabel(previous.createdAt) !== dayLabel(m.createdAt);
+            return (
+              <Fragment key={m.id}>
+                {newDay && (
+                  <p className="mx-auto my-3 w-fit rounded-lg bg-surface-2 px-3 py-1 text-[11px] font-medium text-text-secondary">
+                    {dayLabel(m.createdAt)}
+                  </p>
+                )}
+                <MessageBubble
+                  message={m}
+                  first={newDay || previous.sender !== m.sender}
+                  progress={progress[m.id]}
+                  replyToMessage={m.replyToId ? messageById.get(m.replyToId) : undefined}
+                  onReply={setReplyToId}
+                  onDelete={deleteMessage}
+                  onReact={react}
+                />
+              </Fragment>
+            );
+          })
         )}
+        <div ref={endRef} />
       </div>
 
       <Composer
         value={value}
-        onChange={setValue}
+        onChange={(next) => {
+          setValue(next);
+          if (next) getConnection(id)?.sendTyping();
+        }}
         onSend={send}
         replyTo={replyToMessage}
         onCancelReply={() => setReplyToId(null)}

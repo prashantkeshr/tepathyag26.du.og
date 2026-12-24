@@ -6,7 +6,7 @@ import { OnboardingPage } from "@/features/profile/onboarding/OnboardingPage";
 import { HomePage } from "@/features/home/HomePage";
 import { DiscoverPage } from "@/features/discovery/DiscoverPage";
 import { RandomMatchPage } from "@/features/discovery/RandomMatchPage";
-import { ChatsPage } from "@/features/chat/ChatsPage";
+import { ChatsLayout } from "@/features/chat/ChatsLayout";
 import { NewChatPage } from "@/features/chat/NewChatPage";
 import { ConversationView } from "@/features/chat/ConversationView";
 import { ChatPreviewPage } from "@/features/chat/ChatPreviewPage";
@@ -31,10 +31,15 @@ export const router = createBrowserRouter([
       { path: "about", element: <AboutPage /> },
       { path: "discover", element: <DiscoverPage /> },
       { path: "discover/random", element: <RandomMatchPage /> },
-      { path: "chats", element: <ChatsPage /> },
-      { path: "chats/preview", element: <ChatPreviewPage /> },
-      { path: "chats/new", element: <NewChatPage /> },
-      { path: "chats/:id", element: <ConversationView /> },
+      {
+        path: "chats",
+        element: <ChatsLayout />,
+        children: [
+          { path: "new", element: <NewChatPage /> },
+          { path: "preview", element: <ChatPreviewPage /> },
+          { path: ":id", element: <ConversationView /> },
+        ],
+      },
       { path: "rooms", element: <RoomsPage /> },
       { path: "rooms/host", element: <HostRoomPage /> },
       { path: "rooms/join", element: <JoinRoomPage /> },

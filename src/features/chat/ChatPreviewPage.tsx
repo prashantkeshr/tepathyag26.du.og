@@ -76,7 +76,7 @@ export function ChatPreviewPage() {
   const remove = (id: string) => setMessages((prev) => prev.filter((m) => m.id !== id));
 
   return (
-    <div className="flex h-full min-h-[calc(100dvh-56px)] flex-col lg:min-h-dvh">
+    <div className="flex h-full min-h-0 flex-col">
       <div className="flex items-center gap-2 border-b border-warning/30 bg-warning-muted px-4 py-2 text-xs text-warning">
         <Info className="size-3.5 shrink-0" />
         Design preview — not a real conversation. Nothing here is saved or sent anywhere.

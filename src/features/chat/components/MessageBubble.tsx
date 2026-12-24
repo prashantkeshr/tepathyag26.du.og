@@ -1,16 +1,12 @@
 import { useState } from "react";
-import { Copy, Reply, Trash2, Smile, Check, CheckCheck, Clock, AlertCircle } from "lucide-react";
+import { Check, CheckCheck, Clock, AlertCircle, ChevronDown, Phone, Video } from "lucide-react";
 import { AttachmentView } from "./AttachmentView";
 import { cn } from "@/utils/cn";
 import { linkify } from "@/utils/linkify";
-import { IconButton } from "@/components/ui/IconButton";
+import { clockTime, duration } from "@/utils/chatTime";
 import type { MessageRecord } from "@/services/storage/db";
 
-const QUICK_REACTIONS = ["👍", "❤️", "😂", "🎯", "🤔"];
-
-function formatTime(ts: number) {
-  return new Date(ts).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-}
+const QUICK_REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
 
 export function MessageBubble({
   message,
@@ -19,6 +15,7 @@ export function MessageBubble({
   onDelete,
   onReact,
   progress,
+  first = true,
 }: {
   message: MessageRecord;
   progress?: number;
@@ -26,95 +23,100 @@ export function MessageBubble({
   onReply: (id: string) => void;
   onDelete: (id: string) => void;
   onReact: (id: string, emoji: string) => void;
+  /** First of a run from the same person: gets the pointed corner. */
+  first?: boolean;
 }) {
-  const [copied, setCopied] = useState(false);
-  const [pickerOpen, setPickerOpen] = useState(false);
+  const [menu, setMenu] = useState(false);
   const isMe = message.sender === "me";
-
-  const copy = async () => {
-    await navigator.clipboard.writeText(message.text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1200);
+  const act = (fn: () => void) => () => {
+    fn();
+    setMenu(false);
   };
+  const call = message.call;
 
   return (
-    <div className={cn("group flex gap-2", isMe ? "flex-row-reverse" : "flex-row")}>
-      <div className={cn("flex max-w-[75%] flex-col gap-1", isMe ? "items-end" : "items-start")}>
-        {replyToMessage && (
-          <div className="max-w-full truncate rounded-[var(--radius-sm)] border-l-2 border-accent bg-surface-2 px-2.5 py-1 text-xs text-text-tertiary">
-            {replyToMessage.text}
-          </div>
-        )}
-
-        <div className="flex items-end gap-1.5">
-          {!isMe && (
-            <div className="flex flex-col gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-              <MessageActions onCopy={copy} onReply={() => onReply(message.id)} onReact={() => setPickerOpen((v) => !v)} copied={copied} />
+    <div className={cn("group flex", isMe ? "justify-end" : "justify-start", first ? "mt-2" : "mt-0.5")}>
+      <div className="relative max-w-[85%] sm:max-w-[65%]" onDoubleClick={() => onReply(message.id)}>
+        <div
+          className={cn(
+            "rounded-[10px] px-2.5 py-1.5 text-sm text-text-primary shadow-sm",
+            isMe ? "bg-[color-mix(in_srgb,var(--color-accent)_30%,var(--color-surface))]" : "bg-surface-2",
+            first && (isMe ? "rounded-tr-none" : "rounded-tl-none"),
+          )}
+        >
+          {replyToMessage && (
+            <div className="mb-1 rounded-md border-l-4 border-accent bg-black/15 px-2 py-1 text-xs text-text-secondary">
+              <p className="font-medium text-accent">{replyToMessage.sender === "me" ? "You" : "Them"}</p>
+              <p className="line-clamp-2">{replyToMessage.attachment?.name ?? replyToMessage.text}</p>
             </div>
           )}
 
-          <div
-            className={cn(
-              "rounded-[var(--radius-lg)] px-3.5 py-2.5 text-sm",
-              isMe ? "bg-accent text-text-on-accent" : "bg-surface-3 text-text-primary",
-              message.isCode && "font-mono text-[13px]",
-            )}
-          >
-            {message.attachment ? (
-              <AttachmentView attachment={message.attachment} />
-            ) : message.isCode ? (
-              <pre className="whitespace-pre-wrap break-words">{message.text}</pre>
-            ) : (
-              <span className="whitespace-pre-wrap break-words">{linkify(message.text)}</span>
-            )}
-          </div>
-
-          {isMe && (
-            <div className="flex flex-col gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-              <MessageActions
-                onCopy={copy}
-                onReply={() => onReply(message.id)}
-                onReact={() => setPickerOpen((v) => !v)}
-                onDelete={() => onDelete(message.id)}
-                copied={copied}
-              />
+          {call ? (
+            <div className="flex items-center gap-3 py-1 pr-6">
+              <span className={cn("rounded-full bg-black/20 p-2", call.outcome !== "answered" && "text-danger")}>
+                {call.video ? <Video className="size-4" /> : <Phone className="size-4" />}
+              </span>
+              <div>
+                <p className="font-medium">{message.text}</p>
+                <p className="text-xs text-text-secondary">
+                  {call.outcome === "answered" ? duration(call.seconds) : call.outcome === "missed" ? (isMe ? "No answer" : "Missed") : "Declined"}
+                </p>
+              </div>
             </div>
+          ) : message.attachment ? (
+            <AttachmentView attachment={message.attachment} />
+          ) : message.isCode ? (
+            <pre className="whitespace-pre-wrap break-words font-mono text-[13px]">{message.text}</pre>
+          ) : (
+            <span className="whitespace-pre-wrap break-words">{linkify(message.text)}</span>
           )}
+
+          <span className="float-right ml-2 mt-1.5 flex items-center gap-1 text-[10px] leading-none text-text-secondary">
+            {clockTime(message.createdAt)}
+            {isMe && !call && <DeliveryStatus status={message.status} progress={progress} />}
+          </span>
         </div>
 
-        {pickerOpen && (
-          <div className="flex gap-1 rounded-full border border-border bg-surface-2 px-2 py-1 shadow-lg">
-            {QUICK_REACTIONS.map((emoji) => (
-              <button
-                key={emoji}
-                onClick={() => {
-                  onReact(message.id, emoji);
-                  setPickerOpen(false);
-                }}
-                className="rounded-full px-1 text-base hover:bg-surface-3"
-              >
-                {emoji}
-              </button>
-            ))}
+        {!call && (
+          <button
+            aria-label="Message options"
+            onClick={() => setMenu((v) => !v)}
+            className="absolute right-1 top-1 rounded-full bg-black/30 p-0.5 text-white opacity-60 sm:opacity-0 sm:group-hover:opacity-100"
+          >
+            <ChevronDown className="size-3.5" />
+          </button>
+        )}
+
+        {menu && (
+          <div className={cn("absolute top-7 z-20 w-56 rounded-[var(--radius-md)] border border-border-strong bg-surface-2 py-1 shadow-xl", isMe ? "right-0" : "left-0")}>
+            <div className="flex justify-between border-b border-border px-2 pb-1">
+              {QUICK_REACTIONS.map((emoji) => (
+                <button key={emoji} onClick={act(() => onReact(message.id, emoji))} className="rounded p-1 text-lg hover:bg-surface-3">
+                  {emoji}
+                </button>
+              ))}
+            </div>
+            <MenuItem onClick={act(() => onReply(message.id))}>Reply</MenuItem>
+            {!message.attachment && <MenuItem onClick={act(() => navigator.clipboard.writeText(message.text))}>Copy</MenuItem>}
+            <MenuItem onClick={act(() => onDelete(message.id))}>Delete for me</MenuItem>
           </div>
         )}
 
         {message.reactions.length > 0 && (
-          <div className="flex gap-1">
-            {message.reactions.map((emoji, i) => (
-              <span key={i} className="rounded-full bg-surface-2 px-1.5 py-0.5 text-xs">
-                {emoji}
-              </span>
-            ))}
+          <div className={cn("relative -mt-1.5 flex", isMe ? "justify-end pr-2" : "justify-start pl-2")}>
+            <span className="rounded-full border border-border bg-surface px-1.5 py-0.5 text-xs">{message.reactions.join("")}</span>
           </div>
         )}
-
-        <span className="flex items-center gap-1 px-1 text-[11px] text-text-tertiary">
-          {formatTime(message.createdAt)}
-          {isMe && <DeliveryStatus status={message.status} progress={progress} />}
-        </span>
       </div>
     </div>
+  );
+}
+
+function MenuItem({ onClick, children }: { onClick: () => void; children: string }) {
+  return (
+    <button onClick={onClick} className="block w-full px-4 py-2 text-left text-sm text-text-primary hover:bg-surface-3">
+      {children}
+    </button>
   );
 }
 
@@ -124,42 +126,9 @@ function DeliveryStatus({ status, progress }: { status: MessageRecord["status"];
   const Icon = { queued: Clock, sending: Clock, sent: Check, delivered: CheckCheck, failed: AlertCircle }[status];
   return (
     <span className={cn("flex items-center gap-1", status === "failed" && "text-danger")} title={label}>
-      <Icon className={cn("size-3.5", status === "delivered" && "text-accent")} aria-label={label} />
+      <Icon className="size-3.5" aria-label={label} />
       {status === "sending" && progress !== undefined && `${Math.round(progress * 100)}%`}
       {status === "failed" && label}
     </span>
-  );
-}
-
-function MessageActions({
-  onCopy,
-  onReply,
-  onReact,
-  onDelete,
-  copied,
-}: {
-  onCopy: () => void;
-  onReply: () => void;
-  onReact: () => void;
-  onDelete?: () => void;
-  copied: boolean;
-}) {
-  return (
-    <div className="flex items-center gap-0.5">
-      <IconButton label="React" variant="ghost" size="sm" onClick={onReact}>
-        <Smile />
-      </IconButton>
-      <IconButton label="Reply" variant="ghost" size="sm" onClick={onReply}>
-        <Reply />
-      </IconButton>
-      <IconButton label={copied ? "Copied" : "Copy"} variant="ghost" size="sm" onClick={onCopy}>
-        {copied ? <Check /> : <Copy />}
-      </IconButton>
-      {onDelete && (
-        <IconButton label="Delete" variant="ghost" size="sm" onClick={onDelete}>
-          <Trash2 />
-        </IconButton>
-      )}
-    </div>
   );
 }

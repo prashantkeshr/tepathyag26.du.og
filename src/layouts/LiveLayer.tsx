@@ -2,18 +2,18 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { useNavigate } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useToast } from "@/components/ui/Toast";
-import { CallPanel, IncomingCallBanner } from "@/features/chat/components/CallPanel";
+import { CallPanel, IncomingCallScreen } from "@/features/chat/components/CallPanel";
 import { db } from "@/services/storage/db";
 import { onAlert, type Alert } from "@/services/alerts/alerts";
-import { acceptCall, declineCall, endCall, getCall, subscribeCall, toggleTrack } from "@/services/calls/calls";
+import { acceptCall, declineCall, endCall, flipCamera, getCall, subscribeCall, toggleTrack } from "@/services/calls/calls";
 
 /** The call screen and message pop-ups, shown above whatever page is open. */
 export function LiveLayer() {
   const navigate = useNavigate();
   const { show } = useToast();
   const call = useSyncExternalStore(subscribeCall, getCall);
-  const name = useLiveQuery(
-    async () => (call ? (await db.conversations.get(call.conversationId))?.peerNickname : undefined),
+  const peer = useLiveQuery(
+    async () => (call ? await db.conversations.get(call.conversationId) : undefined),
     [call?.conversationId],
   );
   const [alert, setAlert] = useState<(Alert & { name: string }) | null>(null);
@@ -54,22 +54,25 @@ export function LiveLayer() {
       )}
 
       {call && call.direction === "in" && call.status === "ringing" && (
-        <div role="alertdialog" aria-label="Incoming call" className="fixed inset-x-0 top-0 z-50 bg-surface shadow-lg">
-          <IncomingCallBanner
-            peerNickname={name ?? "Someone"}
-            kind={call.kind}
-            onAcceptVideo={() => accept(false)}
-            onAcceptAudioOnly={() => accept(true)}
-            onDecline={declineCall}
-          />
-        </div>
+        <IncomingCallScreen
+          peerNickname={peer?.peerNickname ?? "Someone"}
+          peerAvatar={peer?.peerAvatarDataUrl}
+          kind={call.kind}
+          onAccept={() => accept(false)}
+          onAcceptAudioOnly={() => accept(true)}
+          onDecline={declineCall}
+        />
       )}
 
       {call && !(call.direction === "in" && call.status === "ringing") && (
         <div className="fixed inset-0 z-50 flex flex-col bg-black">
           <CallPanel
             kind={call.kind}
-            peerNickname={name ?? "Someone"}
+            peerNickname={peer?.peerNickname ?? "Someone"}
+            peerAvatar={peer?.peerAvatarDataUrl}
+            status={call.status}
+            startedAt={call.startedAt}
+            onFlipCamera={flipCamera}
             localStream={call.local}
             remoteStream={call.remote}
             micEnabled={call.micOn}

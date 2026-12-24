@@ -1,31 +1,19 @@
 import { useState } from "react";
-import { ArrowLeft, Bookmark, BookmarkCheck, Download, Trash2, ShieldAlert, ShieldX, Search, Video, Phone, MoreVertical } from "lucide-react";
+import { ArrowLeft, MoreVertical, Video, Phone } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { Avatar } from "@/components/ui/Avatar";
-import { IconButton } from "@/components/ui/IconButton";
-import { Badge } from "@/components/ui/Badge";
+import { cn } from "@/utils/cn";
 import type { ConnectionState } from "@/services/connection/connectionState";
 import { connectionStateLabels } from "@/services/connection/connectionState";
 
-const connectionTone: Record<ConnectionState, "success" | "warning" | "danger" | "neutral" | "accent"> = {
-  idle: "neutral",
-  searching: "warning",
-  matched: "accent",
-  connecting: "warning",
-  negotiating: "warning",
-  connected: "success",
-  degraded: "warning",
-  reconnecting: "warning",
-  failed: "danger",
-  fallback: "warning",
-  closed: "neutral",
-};
+const button = "flex size-10 shrink-0 items-center justify-center rounded-full text-text-secondary hover:bg-surface-2 hover:text-text-primary disabled:opacity-35";
 
 export function ChatHeader({
   nickname,
   avatarDataUrl,
   sharedInterests,
   connectionState,
+  typing,
   saved,
   onToggleSave,
   onExport,
@@ -42,6 +30,7 @@ export function ChatHeader({
   avatarDataUrl?: string;
   sharedInterests: string[];
   connectionState: ConnectionState;
+  typing?: boolean;
   saved?: boolean;
   onToggleSave?: () => void;
   onExport?: () => void;
@@ -55,84 +44,76 @@ export function ChatHeader({
   backTo: string;
 }) {
   const navigate = useNavigate();
+  const [menu, setMenu] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  // On narrow screens everything but the call buttons folds into a menu row.
-  const [more, setMore] = useState(false);
+  const connected = connectionState === "connected";
+
+  const status = typing
+    ? "typing…"
+    : connected
+      ? "online"
+      : connectionState === "closed"
+        ? "offline"
+        : connectionStateLabels[connectionState].toLowerCase();
+
+  const item = (label: string, onClick: (() => void) | undefined, danger = false) =>
+    onClick && (
+      <button
+        onClick={() => {
+          setMenu(false);
+          onClick();
+        }}
+        className={cn("block w-full px-4 py-2.5 text-left text-sm hover:bg-surface-3", danger ? "text-danger" : "text-text-primary")}
+      >
+        {label}
+      </button>
+    );
 
   return (
-    <div className="flex flex-wrap items-center gap-2 border-b border-border bg-bg-elevated px-3 py-3 sm:gap-3 sm:px-4">
-      <IconButton label="Back" variant="ghost" onClick={() => navigate(backTo)}>
-        <ArrowLeft />
-      </IconButton>
-      <Avatar name={nickname} src={avatarDataUrl} size="sm" />
+    <div className="relative flex items-center gap-2 border-b border-border bg-bg-elevated px-2 py-2 sm:px-3">
+      <button aria-label="Back" className={cn(button, "lg:hidden")} onClick={() => navigate(backTo)}>
+        <ArrowLeft className="size-5" />
+      </button>
+      <Avatar name={nickname} src={avatarDataUrl} size="md" />
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-semibold text-text-primary">{nickname}</p>
-        <div className="flex items-center gap-1.5">
-          <Badge tone={connectionTone[connectionState]}>{connectionStateLabels[connectionState]}</Badge>
-          {sharedInterests.slice(0, 2).map((i) => (
-            <Badge key={i} tone="neutral">{i}</Badge>
-          ))}
+        <p className={cn("truncate text-xs", typing || connected ? "text-success" : "text-text-tertiary")}>
+          {status}
+          {sharedInterests.length > 0 && !typing && <span className="text-text-tertiary"> · {sharedInterests.slice(0, 2).join(", ")}</span>}
+        </p>
+      </div>
+      {onStartVideoCall && (
+        <button aria-label="Start video call" className={button} disabled={callsDisabled} onClick={onStartVideoCall}>
+          <Video className="size-5" />
+        </button>
+      )}
+      {onStartAudioCall && (
+        <button aria-label="Start voice call" className={button} disabled={callsDisabled} onClick={onStartAudioCall}>
+          <Phone className="size-5" />
+        </button>
+      )}
+      {(onSearchToggle || onDelete) && (
+        <button aria-label="More actions" aria-expanded={menu} className={button} onClick={() => setMenu((v) => !v)}>
+          <MoreVertical className="size-5" />
+        </button>
+      )}
+      {menu && (
+        <div className="absolute right-2 top-full z-30 w-52 rounded-[var(--radius-md)] border border-border-strong bg-surface-2 py-1 shadow-xl">
+          {item("Search", onSearchToggle)}
+          {item(saved ? "Remove from saved" : "Save chat", onToggleSave)}
+          {item("Export chat", onExport)}
+          {item("Report", onReport)}
+          {item("Block", onBlock, true)}
+          {onDelete && (
+            <button
+              onClick={() => (confirmDelete ? onDelete() : setConfirmDelete(true))}
+              className="block w-full px-4 py-2.5 text-left text-sm text-danger hover:bg-surface-3"
+            >
+              {confirmDelete ? "Tap again to delete" : "Delete chat"}
+            </button>
+          )}
         </div>
-      </div>
-      <div className="flex items-center gap-0.5">
-        {onStartAudioCall && (
-          <IconButton label="Start voice call" variant="ghost" disabled={callsDisabled} className="disabled:opacity-40" onClick={onStartAudioCall}>
-            <Phone />
-          </IconButton>
-        )}
-        {onStartVideoCall && (
-          <IconButton label="Start video call" variant="ghost" disabled={callsDisabled} className="disabled:opacity-40" onClick={onStartVideoCall}>
-            <Video />
-          </IconButton>
-        )}
-        <IconButton label="More actions" variant="ghost" className="sm:hidden" active={more} onClick={() => setMore((v) => !v)}>
-          <MoreVertical />
-        </IconButton>
-      </div>
-      <div className={`${more ? "flex" : "hidden"} w-full justify-end gap-0.5 sm:flex sm:w-auto`}>
-        {onSearchToggle && (
-          <IconButton label="Search in conversation" variant="ghost" onClick={onSearchToggle}>
-            <Search />
-          </IconButton>
-        )}
-        {onToggleSave && (
-          <IconButton label={saved ? "Saved" : "Save conversation"} variant="ghost" active={saved} onClick={onToggleSave}>
-            {saved ? <BookmarkCheck /> : <Bookmark />}
-          </IconButton>
-        )}
-        {onExport && (
-          <IconButton label="Export conversation" variant="ghost" onClick={onExport}>
-            <Download />
-          </IconButton>
-        )}
-        {onReport && (
-          <IconButton label="Report" variant="ghost" onClick={onReport}>
-            <ShieldAlert />
-          </IconButton>
-        )}
-        {onBlock && (
-          <IconButton label="Block" variant="danger" onClick={onBlock}>
-            <ShieldX />
-          </IconButton>
-        )}
-        {onDelete && (
-          <IconButton
-            label="Delete conversation"
-            variant="danger"
-            onClick={() => {
-              if (confirmDelete) {
-                onDelete();
-                setConfirmDelete(false);
-              } else {
-                setConfirmDelete(true);
-                setTimeout(() => setConfirmDelete(false), 2500);
-              }
-            }}
-          >
-            <Trash2 />
-          </IconButton>
-        )}
-      </div>
+      )}
     </div>
   );
 }

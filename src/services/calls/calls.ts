@@ -3,7 +3,8 @@
  * chat channel; media is added only after the call is accepted. */
 import { getConnection } from "@/services/webrtc/activeConnections";
 import { requestMedia, mediaFailureMessages } from "@/services/webrtc/media";
-import { raiseAlert } from "@/services/alerts/alerts";
+import { isViewing, raiseAlert } from "@/services/alerts/alerts";
+import { db } from "@/services/storage/db";
 import type { WebRTCService } from "@/services/webrtc/WebRTCService";
 
 const RING_MS = 40000;
@@ -17,6 +18,8 @@ export interface Call {
   remote: MediaStream | null;
   micOn: boolean;
   cameraOn: boolean;
+  /** When both sides' media was flowing. */
+  startedAt?: number;
 }
 
 let call: Call | null = null;
@@ -39,8 +42,29 @@ function set(next: Call | null) {
 }
 const update = (patch: Partial<Call>) => call && set({ ...call, ...patch });
 
-function finish(notice?: string) {
+/** Leaves the call in the chat history, on each side separately. */
+function logCall(ended: Call, declined: boolean) {
+  const answered = ended.startedAt !== undefined;
+  const outcome = answered ? "answered" : declined ? "declined" : "missed";
+  db.messages.add({
+    id: crypto.randomUUID(),
+    conversationId: ended.conversationId,
+    sender: ended.direction === "out" ? "me" : "peer",
+    text: ended.kind === "video" ? "Video call" : "Voice call",
+    reactions: [],
+    createdAt: Date.now(),
+    unread: outcome === "missed" && ended.direction === "in" && !isViewing(ended.conversationId),
+    call: {
+      video: ended.kind === "video",
+      outcome,
+      seconds: answered ? Math.round((Date.now() - ended.startedAt!) / 1000) : 0,
+    },
+  });
+}
+
+function finish(notice?: string, declined = false) {
   if (!call) return;
+  logCall(call, declined);
   clearTimeout(timer);
   call.local?.getTracks().forEach((t) => t.stop());
   const { conversationId } = call;
@@ -102,7 +126,24 @@ export async function acceptCall(audioOnly = false): Promise<string | void> {
 
 export function declineCall() {
   service?.sendCallSignal("decline", false);
-  finish();
+  finish(undefined, true);
+}
+
+/** Switches between front and back cameras, where there is more than one. */
+export async function flipCamera() {
+  const current = call?.local?.getVideoTracks()[0];
+  if (!current || !call?.local) return;
+  const facing = current.getSettings().facingMode === "environment" ? "user" : "environment";
+  const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing } }).catch(() => null);
+  const next = stream?.getVideoTracks()[0];
+  if (!next) return;
+  if (!call?.local) return next.stop();
+  next.enabled = call.cameraOn;
+  await service?.replaceVideoTrack(next);
+  call.local.removeTrack(current);
+  current.stop();
+  call.local.addTrack(next);
+  update({ local: new MediaStream(call.local.getTracks()) });
 }
 
 export function toggleTrack(kind: "audio" | "video") {
@@ -132,7 +173,7 @@ export function attachCalls(conversationId: string, peer: WebRTCService) {
       update({ status: "connecting" });
       peer.addMedia(call!.local);
     } else if (action === "decline") {
-      finish("Call declined");
+      finish("Call declined", true);
     } else if (action === "busy") {
       finish("They're on another call");
     }
@@ -146,7 +187,7 @@ export function attachCalls(conversationId: string, peer: WebRTCService) {
       mediaAdded = true;
       peer.addMedia(call!.local);
     }
-    update({ remote, status: "active" });
+    update({ remote, status: "active", startedAt: call!.startedAt ?? Date.now() });
   });
   peer.onCallEnd(() => {
     if (current()) finish("Call ended");
