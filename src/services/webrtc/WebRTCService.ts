@@ -1,11 +1,8 @@
 import { nextConnectionState, type ConnectionEvent, type ConnectionState } from "@/services/connection/connectionState";
 import { encodeSignal, decodeSignal } from "./signal";
+import { iceServers } from "./ice";
 import { receiveFiles, sendFileOverChannel, type ReceivedFile } from "./fileTransfer";
 
-const ICE_SERVERS: RTCIceServer[] = [
-  { urls: "stun:stun.l.google.com:19302" },
-  { urls: "stun:stun1.l.google.com:19302" },
-];
 
 const CONTROL_MARKER = "__telepathy_control__";
 
@@ -13,7 +10,8 @@ type ControlMessage =
   | { marker: typeof CONTROL_MARKER; kind: "sdp"; sdpType: "offer" | "answer"; description: RTCSessionDescriptionInit }
   | { marker: typeof CONTROL_MARKER; kind: "call-end" }
   | { marker: typeof CONTROL_MARKER; kind: "chat"; id: string; text: string; isCode: boolean }
-  | { marker: typeof CONTROL_MARKER; kind: "ack"; id: string };
+  | { marker: typeof CONTROL_MARKER; kind: "ack"; id: string }
+  | { marker: typeof CONTROL_MARKER; kind: "contact"; secret: string };
 
 function isControlMessage(text: string): ControlMessage | null {
   try {
@@ -89,12 +87,17 @@ export class WebRTCService {
   readonly chats = new Inbox<ChatPayload>();
   readonly files = new Inbox<ReceivedFile>();
   readonly acks = new Inbox<string>();
+  /** Long-term secret offered by the other side, for reconnecting later. */
+  readonly contacts = new Inbox<string>();
+  private remoteStream: MediaStream | null = null;
 
   constructor() {
-    this.pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+    this.pc = new RTCPeerConnection({ iceServers: iceServers() });
     this.pc.onconnectionstatechange = () => this.handlePcState();
     this.pc.ontrack = (e) => {
-      if (e.streams[0]) this.remoteStreamHandlers.forEach((h) => h(e.streams[0]));
+      if (!e.streams[0]) return;
+      this.remoteStream = e.streams[0];
+      this.remoteStreamHandlers.forEach((h) => h(e.streams[0]));
     };
     this.pc.onnegotiationneeded = () => {
       this.renegotiate().catch(() => {
@@ -130,6 +133,8 @@ export class WebRTCService {
 
   onRemoteStream(handler: StreamHandler) {
     this.remoteStreamHandlers.add(handler);
+    // A call can start before its chat is on screen; replay it.
+    if (this.remoteStream?.getTracks().some((t) => t.readyState === "live")) handler(this.remoteStream);
     return () => this.remoteStreamHandlers.delete(handler);
   }
 
@@ -183,14 +188,23 @@ export class WebRTCService {
     return true;
   }
 
+  sendContact(secret: string) {
+    this.sendControl({ marker: CONTROL_MARKER, kind: "contact", secret });
+  }
+
   /** Files are queued: the protocol carries one transfer at a time. */
   sendFile(
     file: { id: string; name: string; mime: string; voice: boolean; blob: Blob },
     onProgress?: (fraction: number) => void,
   ): Promise<void> {
-    const task = this.fileQueue.then(() => {
-      if (!this.fileChannel) throw new Error("Not connected");
-      return sendFileOverChannel(this.fileChannel, file, onProgress);
+    const task = this.fileQueue.then(async () => {
+      const channel = this.fileChannel;
+      if (!channel) throw new Error("Not connected");
+      // It can open a moment after the chat channel.
+      if (channel.readyState === "connecting") {
+        await new Promise((resolve) => channel.addEventListener("open", resolve, { once: true }));
+      }
+      return sendFileOverChannel(channel, file, onProgress);
     });
     this.fileQueue = task.catch(() => {});
     return task;
@@ -205,12 +219,17 @@ export class WebRTCService {
       // Clean up our own media too (if any) but do NOT send another
       // call-end back — that would ping-pong the message forever.
       this.cleanupLocalMedia();
+      this.remoteStream = null;
       this.callEndHandlers.forEach((h) => h());
       return;
     }
     if (message.kind === "chat") {
       this.chats.emit({ id: String(message.id), text: String(message.text), isCode: message.isCode === true });
       this.sendControl({ marker: CONTROL_MARKER, kind: "ack", id: message.id });
+      return;
+    }
+    if (message.kind === "contact") {
+      this.contacts.emit(String(message.secret));
       return;
     }
     if (message.kind === "ack") {
@@ -328,6 +347,7 @@ export class WebRTCService {
    * them explicitly the call ended, whether or not we'd added our own
    * media yet (declining an incoming call still needs to notify them). */
   endCall() {
+    this.remoteStream = null;
     this.cleanupLocalMedia();
     this.sendControl({ marker: CONTROL_MARKER, kind: "call-end" });
   }

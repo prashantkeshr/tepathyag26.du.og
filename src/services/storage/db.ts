@@ -59,7 +59,9 @@ export interface MessageRecord {
   reactions: string[];
   createdAt: number;
   /** Delivery state of my own messages; "sent" means handed to the channel. */
-  status?: "sending" | "sent" | "delivered" | "failed";
+  status?: "queued" | "sending" | "sent" | "delivered" | "failed";
+  /** The sender's id for a received message, used to ignore resends. */
+  remoteId?: string;
   attachment?: Attachment;
 }
 
@@ -97,6 +99,16 @@ export interface BlockedUserRecord {
   blockedAt: number;
 }
 
+/** Someone paired by short code. Both sides hold the same secret and listen on
+ * the signaling room derived from it, so they can reconnect without a new code. */
+export interface ContactRecord {
+  /** The other device's id. */
+  id: string;
+  secret: string;
+  conversationId: string;
+  addedAt: number;
+}
+
 export interface SettingRecord {
   key: string;
   value: unknown;
@@ -111,6 +123,7 @@ class TelepathyDatabase extends Dexie {
   ideas!: EntityTable<IdeaRecord, "id">;
   blockedUsers!: EntityTable<BlockedUserRecord, "id">;
   settings!: EntityTable<SettingRecord, "key">;
+  contacts!: EntityTable<ContactRecord, "id">;
 
   constructor() {
     super("telepathy");
@@ -126,6 +139,7 @@ class TelepathyDatabase extends Dexie {
       messages: "id, conversationId, createdAt",
       reports: "id, conversationId, createdAt",
     });
+    this.version(3).stores({ contacts: "id, conversationId" });
   }
 }
 

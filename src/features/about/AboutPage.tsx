@@ -7,7 +7,7 @@ const pillars = [
   {
     icon: Network,
     title: "Direct, peer-to-peer",
-    body: "Conversations travel straight between two browsers over WebRTC. Telepathy runs no server that receives your messages, calls, or files.",
+    body: "Conversations travel straight between two browsers over WebRTC. Telepathy runs no server that receives your messages, calls, or files. Short-code pairing and contacts use public MQTT brokers to pass encrypted connection setup data only.",
   },
   {
     icon: Database,

@@ -5,6 +5,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Card } from "@/components/ui/Card";
 import { PhaseNotice } from "@/components/ui/PhaseNotice";
+import { QuickConnect } from "@/features/rooms/components/QuickConnect";
 
 export function RoomsPage() {
   const navigate = useNavigate();
@@ -36,6 +37,7 @@ export function RoomsPage() {
           />
         ) : (
           <div className="mx-auto max-w-xl space-y-3">
+            <QuickConnect />
             <Card
               className="hover-lift flex cursor-pointer items-center gap-4 p-5"
               onClick={() => navigate("/rooms/host")}
@@ -62,9 +64,7 @@ export function RoomsPage() {
             </Card>
 
             <PhaseNotice>
-              Private rooms connect peer-to-peer using a one-time code you exchange yourselves (via
-              any chat app, email, or in person) — Telepathy has no server to relay it automatically
-              yet. QR-code invites and shareable links are a planned follow-up.
+              Prefer no brokers at all? Create or join a room below with long codes you exchange yourselves.
             </PhaseNotice>
           </div>
         )}

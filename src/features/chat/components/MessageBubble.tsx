@@ -120,8 +120,8 @@ export function MessageBubble({
 
 function DeliveryStatus({ status, progress }: { status: MessageRecord["status"]; progress?: number }) {
   if (!status) return null;
-  const label = { sending: "Sending", sent: "Sent", delivered: "Delivered", failed: "Not sent" }[status];
-  const Icon = { sending: Clock, sent: Check, delivered: CheckCheck, failed: AlertCircle }[status];
+  const label = { queued: "Waiting for them to connect", sending: "Sending", sent: "Sent", delivered: "Delivered", failed: "Not sent" }[status];
+  const Icon = { queued: Clock, sending: Clock, sent: Check, delivered: CheckCheck, failed: AlertCircle }[status];
   return (
     <span className={cn("flex items-center gap-1", status === "failed" && "text-danger")} title={label}>
       <Icon className={cn("size-3.5", status === "delivered" && "text-accent")} aria-label={label} />

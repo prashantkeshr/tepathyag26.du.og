@@ -29,6 +29,8 @@ import { Avatar } from "@/components/ui/Avatar";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
+import { RelaySettings } from "@/features/settings/RelaySettings";
+import { syncContacts } from "@/services/contacts/contacts";
 
 interface SettingsGroup {
   icon: LucideIcon;
@@ -81,7 +83,10 @@ export function SettingsPage() {
       db.conversations.clear(),
       db.ideas.clear(),
       db.blockedUsers.clear(),
+      db.messages.clear(),
+      db.contacts.clear(),
     ]);
+    await syncContacts();
     setCounts({ savedPeople: 0, conversations: 0, ideas: 0 });
     setConfirmOpen(false);
     show("Local conversation data cleared", "success");
@@ -166,6 +171,8 @@ export function SettingsPage() {
             Clear local data
           </Button>
         </Card>
+
+        <RelaySettings />
 
         <div>
           <h2 className="mb-2 px-1 text-xs font-medium uppercase tracking-wide text-text-tertiary">

@@ -11,8 +11,8 @@ import { ReportDialog } from "@/features/chat/components/ReportDialog";
 import { CallPanel, IncomingCallBanner } from "@/features/chat/components/CallPanel";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { IconButton } from "@/components/ui/IconButton";
-import { getConnection, removeConnection } from "@/services/webrtc/activeConnections";
-import { parseIntroMessage } from "@/services/webrtc/introMessage";
+import { getConnection, onConnectionsChange } from "@/services/webrtc/activeConnections";
+import { removeContact } from "@/services/contacts/contacts";
 import { requestMedia, mediaFailureMessages } from "@/services/webrtc/media";
 import { MAX_FILE_BYTES, safeName } from "@/services/webrtc/fileTransfer";
 import type { ConnectionState } from "@/services/connection/connectionState";
@@ -28,7 +28,10 @@ export function ConversationView() {
 
   const conversation = useLiveQuery(async () => (await db.conversations.get(id)) ?? null, [id]);
   const messages = useLiveQuery(() => db.messages.where("conversationId").equals(id).sortBy("createdAt"), [id], []);
-  const profile = useLiveQuery(() => db.profile.get("local"), []);
+  const isContact = useLiveQuery(async () => (await db.contacts.where("conversationId").equals(id).count()) > 0, [id], false);
+  // Bumped when a contact reconnects, so the new connection is picked up.
+  const [connectionVersion, setConnectionVersion] = useState(0);
+  useEffect(() => onConnectionsChange(() => setConnectionVersion((v) => v + 1)), []);
 
   const [value, setValue] = useState(() => localStorage.getItem(draftKey(id)) ?? "");
   const [replyToId, setReplyToId] = useState<string | null>(null);
@@ -71,53 +74,6 @@ export function ConversationView() {
     }
     setLiveState(service.state);
     const unsubState = service.onStateChange(setLiveState);
-    const unsubMessage = service.onMessage((text) => {
-      const intro = parseIntroMessage(text);
-      if (intro) {
-        const ownInterests = profile?.interests ?? [];
-        db.conversations.update(id, {
-          peerNickname: intro.displayName,
-          peerAvatarDataUrl: intro.avatarDataUrl,
-          sharedInterests: intro.interests.filter((i) => ownInterests.includes(i)),
-        });
-        return;
-      }
-      db.messages.add({
-        id: crypto.randomUUID(),
-        conversationId: id,
-        sender: "peer",
-        text,
-        reactions: [],
-        createdAt: Date.now(),
-      });
-    });
-    const unsubChat = service.chats.on((chat) => {
-      db.messages.add({
-        id: crypto.randomUUID(),
-        conversationId: id,
-        sender: "peer",
-        text: chat.text,
-        isCode: chat.isCode,
-        reactions: [],
-        createdAt: Date.now(),
-      });
-    });
-    const unsubFile = service.files.on((file) => {
-      db.messages
-        .add({
-          id: crypto.randomUUID(),
-          conversationId: id,
-          sender: "peer",
-          text: file.voice ? "Voice message" : file.name,
-          reactions: [],
-          createdAt: Date.now(),
-          attachment: { name: file.name, mime: file.mime, size: file.size, voice: file.voice, blob: file.blob },
-        })
-        .catch(() => show("Couldn't save the received file — storage may be full", "danger"));
-    });
-    const unsubAck = service.acks.on((messageId) => {
-      db.messages.update(messageId, { status: "delivered" });
-    });
     const unsubStream = service.onRemoteStream((stream) => {
       setRemoteStream(stream);
       if (!callActiveRef.current) {
@@ -133,20 +89,14 @@ export function ConversationView() {
     });
     return () => {
       unsubState();
-      unsubMessage();
       unsubStream();
-      unsubChat();
-      unsubFile();
-      unsubAck();
       unsubCallEnd();
       // Leaving the conversation mid-call: stop our own camera/mic rather
       // than leaving them hot with no visible call UI, and let the peer
       // know the call ended.
       if (localStreamRef.current) service.endCall();
     };
-    // profile is only needed at the moment an intro message actually arrives, not as a re-subscribe trigger
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
+  }, [id, connectionVersion]);
 
   const replyToMessage = messages?.find((m) => m.id === replyToId);
   const messageById = useMemo(() => new Map((messages ?? []).map((m) => [m.id, m])), [messages]);
@@ -249,7 +199,7 @@ export function ConversationView() {
       .where("id")
       .equals(messageId)
       .modify((m) => {
-        if (m.status === "sending") m.status = sent ? "sent" : "failed";
+        if (m.status === "sending") m.status = sent ? "sent" : isContact ? "queued" : "failed";
       });
     setValue("");
     setReplyToId(null);
@@ -259,8 +209,9 @@ export function ConversationView() {
 
   const sendFiles = async (list: File[], voice = false) => {
     for (const file of list) {
-      const service = getConnection(id);
-      if (!service) return;
+      const live = getConnection(id);
+      const service = live?.state === "connected" ? live : undefined;
+      if (!service && !isContact) return;
       const name = safeName(file.name);
       if (file.size > MAX_FILE_BYTES) {
         show(`${name} is over the 50 MB limit`, "warning");
@@ -276,9 +227,10 @@ export function ConversationView() {
           text: voice ? "Voice message" : name,
           reactions: [],
           createdAt: Date.now(),
-          status: "sending",
+          status: service ? "sending" : "queued",
           attachment: { name, mime, size: file.size, voice, blob: file },
         });
+        if (!service) continue;
         await service.sendFile({ id: messageId, name, mime, voice, blob: file }, (p) =>
           setProgress((prev) => ({ ...prev, [messageId]: p })),
         );
@@ -289,8 +241,8 @@ export function ConversationView() {
             if (m.status === "sending") m.status = "sent";
           });
       } catch {
-        await db.messages.update(messageId, { status: "failed" });
-        show(`Couldn't send ${name}`, "danger");
+        await db.messages.update(messageId, { status: isContact ? "queued" : "failed" });
+        show(isContact ? `${name} will send when they reconnect` : `Couldn't send ${name}`, "warning");
       }
     }
   };
@@ -329,7 +281,7 @@ export function ConversationView() {
   };
 
   const deleteConversation = async () => {
-    removeConnection(id);
+    await removeContact(id);
     await db.messages.where("conversationId").equals(id).delete();
     await db.conversations.delete(id);
     localStorage.removeItem(draftKey(id));
@@ -338,13 +290,15 @@ export function ConversationView() {
   };
 
   const block = async () => {
-    removeConnection(id);
-    await db.blockedUsers.add({
-      id: crypto.randomUUID(),
-      nickname: conversation.peerNickname,
-      reason: "Blocked from conversation",
-      blockedAt: Date.now(),
-    });
+    // A contact is blocked by device id; anyone else only by name.
+    if (!(await removeContact(id, true))) {
+      await db.blockedUsers.add({
+        id: crypto.randomUUID(),
+        nickname: conversation.peerNickname,
+        reason: "Blocked from conversation",
+        blockedAt: Date.now(),
+      });
+    }
     show(`${conversation.peerNickname} blocked`, "success");
     navigate("/chats");
   };
@@ -456,7 +410,7 @@ export function ConversationView() {
         onCancelReply={() => setReplyToId(null)}
         isCode={isCode}
         onToggleCode={() => setIsCode((v) => !v)}
-        onSendFiles={liveState === "connected" ? sendFiles : undefined}
+        onSendFiles={liveState === "connected" || isContact ? sendFiles : undefined}
       />
 
       <ReportDialog

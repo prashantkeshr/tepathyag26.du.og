@@ -1,0 +1,96 @@
+/** What must happen for a live connection whether or not its chat is on screen:
+ * store incoming messages and files, apply receipts, flush the outbox. */
+import { db, type MessageRecord } from "@/services/storage/db";
+import { parseIntroMessage, buildIntroMessage } from "@/services/webrtc/introMessage";
+import type { WebRTCService } from "@/services/webrtc/WebRTCService";
+
+const bound = new WeakSet<WebRTCService>();
+let onIncomingCall: (conversationId: string) => void = () => {};
+
+export function setIncomingCallHandler(handler: (conversationId: string) => void) {
+  onIncomingCall = handler;
+}
+
+type Incoming = Pick<MessageRecord, "conversationId" | "text" | "isCode" | "attachment" | "remoteId">;
+
+async function addIncoming(record: Incoming) {
+  // A sender retries anything unacknowledged, so the same message can arrive twice.
+  await db.transaction("rw", db.messages, async () => {
+    const duplicate =
+      record.remoteId !== undefined &&
+      (await db.messages
+        .where("conversationId")
+        .equals(record.conversationId)
+        .filter((m) => m.remoteId === record.remoteId)
+        .count()) > 0;
+    if (!duplicate) {
+      await db.messages.add({ ...record, id: crypto.randomUUID(), sender: "peer", reactions: [], createdAt: Date.now() });
+    }
+  });
+}
+
+export async function flushOutbox(conversationId: string, service: WebRTCService) {
+  const pending = await db.messages
+    .where("conversationId")
+    .equals(conversationId)
+    .filter((m) => m.sender === "me" && (m.status === "queued" || m.status === "sending" || m.status === "sent"))
+    .sortBy("createdAt");
+  for (const m of pending) {
+    try {
+      if (m.attachment) {
+        const { name, mime, voice, blob } = m.attachment;
+        await service.sendFile({ id: m.id, name, mime, voice, blob });
+      } else if (!service.sendChat(m.id, m.text, m.isCode === true)) {
+        return;
+      }
+      await db.messages.where("id").equals(m.id).modify((r) => {
+        if (r.status !== "delivered") r.status = "sent";
+      });
+    } catch {
+      return; // connection dropped; the rest stays queued
+    }
+  }
+}
+
+/** Call once a connection's data channel is open. */
+export async function bindSession(conversationId: string, service: WebRTCService) {
+  if (bound.has(service)) return;
+  bound.add(service);
+  const profile = await db.profile.get("local");
+
+  service.onMessage((text) => {
+    const intro = parseIntroMessage(text);
+    if (!intro) {
+      addIncoming({ conversationId, text });
+      return;
+    }
+    const own = profile?.interests ?? [];
+    db.conversations.update(conversationId, {
+      peerNickname: intro.displayName,
+      peerAvatarDataUrl: intro.avatarDataUrl,
+      sharedInterests: Array.isArray(intro.interests) ? intro.interests.filter((i) => own.includes(i)) : [],
+    });
+  });
+  service.chats.on((chat) => {
+    addIncoming({ conversationId, remoteId: chat.id, text: chat.text, isCode: chat.isCode });
+  });
+  service.files.on(({ id, name, mime, size, voice, blob }) => {
+    addIncoming({
+      conversationId,
+      remoteId: id,
+      text: voice ? "Voice message" : name,
+      attachment: { name, mime, size, voice, blob },
+    }).catch(() => console.warn("Couldn't store a received file; storage may be full"));
+  });
+  service.acks.on((id) => {
+    db.messages.update(id, { status: "delivered" });
+  });
+  service.onRemoteStream(() => onIncomingCall(conversationId));
+
+  if (profile) {
+    service.send(
+      buildIntroMessage(profile.displayName, profile.interests, profile.visibility.avatar ? profile.avatarDataUrl : undefined),
+    );
+  }
+  await flushOutbox(conversationId, service);
+}

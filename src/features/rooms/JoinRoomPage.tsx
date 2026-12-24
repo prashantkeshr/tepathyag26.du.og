@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useLiveQuery } from "dexie-react-hooks";
 import { ArrowLeft, LogIn, AlertTriangle } from "lucide-react";
 import { db } from "@/services/storage/db";
 import { WebRTCService } from "@/services/webrtc/WebRTCService";
 import { registerConnection, removeConnection } from "@/services/webrtc/activeConnections";
-import { buildIntroMessage } from "@/services/webrtc/introMessage";
+import { bindSession } from "@/services/contacts/session";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -15,16 +14,8 @@ import { CodeBox } from "@/features/rooms/components/CodeBox";
 
 export function JoinRoomPage() {
   const navigate = useNavigate();
-  const profile = useLiveQuery(() => db.profile.get("local"), []);
   const conversationIdRef = useRef(crypto.randomUUID());
   const serviceRef = useRef<WebRTCService | null>(null);
-  // See the matching comment in HostRoomPage: onOpen's closure needs the
-  // latest profile, not whatever useLiveQuery had resolved to at mount.
-  const profileRef = useRef(profile);
-  useEffect(() => {
-    profileRef.current = profile;
-  }, [profile]);
-
   const [offerInput, setOfferInput] = useState("");
   const [answerCode, setAnswerCode] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
@@ -42,16 +33,7 @@ export function JoinRoomPage() {
       if (cancelled) return;
       opened = true;
       await db.conversations.add({ id, peerNickname: "Connecting…", sharedInterests: [], startedAt: Date.now() });
-      const currentProfile = profileRef.current;
-      if (currentProfile) {
-        service.send(
-          buildIntroMessage(
-            currentProfile.displayName,
-            currentProfile.interests,
-            currentProfile.visibility.avatar ? currentProfile.avatarDataUrl : undefined,
-          ),
-        );
-      }
+      await bindSession(id, service);
       navigate(`/chats/${id}`, { replace: true });
     });
 
@@ -62,7 +44,6 @@ export function JoinRoomPage() {
       // which now owns this connection's lifecycle.
       if (!opened) removeConnection(id);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [navigate]);
 
   const generateAnswer = async () => {

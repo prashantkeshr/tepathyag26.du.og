@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useLiveQuery } from "dexie-react-hooks";
 import { ArrowLeft, DoorOpen, AlertTriangle } from "lucide-react";
 import { db } from "@/services/storage/db";
 import { WebRTCService } from "@/services/webrtc/WebRTCService";
 import { registerConnection, removeConnection, getConnection } from "@/services/webrtc/activeConnections";
-import { buildIntroMessage } from "@/services/webrtc/introMessage";
+import { bindSession } from "@/services/contacts/session";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -15,18 +14,7 @@ import { CodeBox } from "@/features/rooms/components/CodeBox";
 
 export function HostRoomPage() {
   const navigate = useNavigate();
-  const profile = useLiveQuery(() => db.profile.get("local"), []);
   const conversationIdRef = useRef(crypto.randomUUID());
-  // The connect effect below intentionally runs once (it opens a real
-  // RTCPeerConnection); useLiveQuery resolves asynchronously after that
-  // first render, so a plain closure over `profile` inside onOpen would
-  // always see the initial `undefined`. A ref kept in sync via its own
-  // effect lets onOpen read whatever the latest profile actually is.
-  const profileRef = useRef(profile);
-  useEffect(() => {
-    profileRef.current = profile;
-  }, [profile]);
-
   const [offerCode, setOfferCode] = useState<string | null>(null);
   const [answerInput, setAnswerInput] = useState("");
   const [connecting, setConnecting] = useState(false);
@@ -43,16 +31,7 @@ export function HostRoomPage() {
       if (cancelled) return;
       opened = true;
       await db.conversations.add({ id, peerNickname: "Connecting…", sharedInterests: [], startedAt: Date.now() });
-      const currentProfile = profileRef.current;
-      if (currentProfile) {
-        service.send(
-          buildIntroMessage(
-            currentProfile.displayName,
-            currentProfile.interests,
-            currentProfile.visibility.avatar ? currentProfile.avatarDataUrl : undefined,
-          ),
-        );
-      }
+      await bindSession(id, service);
       navigate(`/chats/${id}`, { replace: true });
     });
 
@@ -68,8 +47,6 @@ export function HostRoomPage() {
       // which now owns this connection's lifecycle.
       if (!opened) removeConnection(id);
     };
-    // profile is read via closure at connect-time; re-running this would open a second RTCPeerConnection
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [navigate]);
 
   const connect = async () => {

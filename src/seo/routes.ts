@@ -72,7 +72,7 @@ export const FAQ: { q: string; a: string }[] = [
   },
   {
     q: "Are my messages stored on a server?",
-    a: "No. Conversations flow directly between the two browsers over WebRTC, and your history is stored locally in your browser (IndexedDB). Telepathy has no server that receives your messages.",
+    a: "No. Conversations flow directly between the two browsers over WebRTC, and your history is stored locally in your browser (IndexedDB). Telepathy has no server that receives your messages. If you pair with a short code, encrypted connection setup data passes through public MQTT brokers.",
   },
   {
     q: "How do I connect with someone?",
