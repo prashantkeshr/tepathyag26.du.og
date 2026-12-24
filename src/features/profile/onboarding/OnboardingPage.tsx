@@ -18,6 +18,7 @@ import {
   PrivacyStep,
   PreviewStep,
 } from "./OnboardingSteps";
+import { RestoreForm } from "@/features/settings/RestoreForm";
 
 const emptyDraft: ProfileDraft = {
   displayName: "",
@@ -44,6 +45,7 @@ const steps = [
 ];
 
 export function OnboardingPage() {
+  const [restoring, setRestoring] = useState(false);
   const navigate = useNavigate();
   const { show } = useToast();
   const existing = useLiveQuery(() => db.profile.get("local"), []);
@@ -109,6 +111,18 @@ export function OnboardingPage() {
         <div className="animate-fade-in-up flex-1" key={stepIndex}>
           <Component draft={draft} update={update} />
         </div>
+
+        {(restoring || !isEditing) && stepIndex === 0 && (
+          <div className="mt-6">
+            {restoring ? (
+              <RestoreForm />
+            ) : (
+              <button className="text-sm text-accent underline" onClick={() => setRestoring(true)}>
+                Restore from a backup
+              </button>
+            )}
+          </div>
+        )}
 
         <div className="mt-8 flex items-center justify-between gap-3">
           <Button

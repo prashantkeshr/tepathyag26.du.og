@@ -29,6 +29,7 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { AlertSettings } from "@/features/settings/AlertSettings";
+import { BackupSettings } from "@/features/settings/BackupSettings";
 import { RelaySettings } from "@/features/settings/RelaySettings";
 import { syncContacts } from "@/services/contacts/contacts";
 
@@ -170,6 +171,8 @@ export function SettingsPage() {
             Clear local data
           </Button>
         </Card>
+
+        <BackupSettings />
 
         <AlertSettings />
 

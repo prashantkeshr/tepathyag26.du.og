@@ -80,6 +80,7 @@ It's designed as a serious alternative to old-style anonymous video-chat sites: 
 - **Chats hub and calls** — Chats is the hub: new chat, contacts, unread counts. Calls ring before connecting (accept, decline, busy, 40-second timeout). Optional notifications while the app is open in the background. Each contact's device identity is pinned and a change is flagged.
 - Messenger-style screens: chat list beside the conversation with search, unread and call tabs; date separators, typing indicator, emoji, attachment menu, image viewer, voice-note player, full-screen calls with camera switching, and a call log.
 - Connect by QR code: show a code, scan it with any camera or the built-in scanner, open an invite link, or type the code. New users only need a name. Drag, drop or paste files into a chat and preview them before sending.
+- Password-locked backup and restore of chats, contacts and profile, so clearing browser data or changing device doesn't lose them.
 - **Media sharing** — photos, videos, files (up to 50 MB) and voice messages over a dedicated data channel, chunked and SHA-256 verified, with delivery ticks. Received files are never opened automatically; SVG/HTML are download-only. *Not yet tested between two separate devices.*
 - Local-first storage on IndexedDB (Dexie) — profile, saved people, conversations, messages, and ideas persist on-device
 - Real, working Settings: theme control, live storage-usage inspector, one-click local data reset, profile editing
