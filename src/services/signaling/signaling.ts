@@ -15,11 +15,15 @@ export interface SignalingChannel {
   close(): void;
 }
 
-export type SignalingFactory = (room: Room, onMessage: (m: SignalMessage) => void) => SignalingChannel;
+export type SignalingFactory = (
+  room: Room,
+  onMessage: (m: SignalMessage) => void,
+  onReady?: () => void,
+) => SignalingChannel;
 
 /** Publishes to every reachable broker and de-duplicates on receive, so one
  * dead or throttled broker doesn't break pairing. */
-export const mqttSignaling: SignalingFactory = (room, onMessage) => {
+export const mqttSignaling: SignalingFactory = (room, onMessage, onReady) => {
   const clients: MqttClient[] = [];
   const seen = new Set<string>();
   // Messages sent before any broker is up are held and flushed on connect.
@@ -37,6 +41,7 @@ export const mqttSignaling: SignalingFactory = (room, onMessage) => {
       clients.push(client);
       client.on("connect", () => {
         client.subscribe(room.topic, () => {
+          onReady?.();
           held.forEach((p) => client.publish(room.topic, p));
           setTimeout(() => (held = []), 3000);
         });

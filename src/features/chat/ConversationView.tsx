@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
-import { Search, X } from "lucide-react";
+import { Search, X, Upload } from "lucide-react";
 import { db } from "@/services/storage/db";
 import { useToast } from "@/components/ui/Toast";
 import { ChatHeader } from "@/features/chat/components/ChatHeader";
@@ -10,6 +10,7 @@ import { Composer } from "@/features/chat/components/Composer";
 import { ReportDialog } from "@/features/chat/components/ReportDialog";
 import { ContactStatus } from "@/features/chat/components/ContactStatus";
 import { startCall } from "@/services/calls/calls";
+import { SendPreview } from "@/features/chat/components/SendPreview";
 import { dayLabel } from "@/utils/chatTime";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { IconButton } from "@/components/ui/IconButton";
@@ -25,7 +26,8 @@ function draftKey(conversationId: string) {
 /** Remounts per chat, so drafts and reply state never carry across. */
 export function ConversationView() {
   const { id = "" } = useParams();
-  return <Conversation key={id} id={id} />;
+  const { state, key } = useLocation();
+  return <Conversation key={state?.files ? `${id}:${key}` : id} id={id} />;
 }
 
 function Conversation({ id }: { id: string }) {
@@ -83,6 +85,10 @@ function Conversation({ id }: { id: string }) {
   const [reportOpen, setReportOpen] = useState(false);
   const [liveState, setLiveState] = useState<ConnectionState | null>(null);
   const [progress, setProgress] = useState<Record<string, number>>({});
+  // Files waiting in the preview; they can also arrive by being dropped on the chat list.
+  const location = useLocation();
+  const [staged, setStaged] = useState<File[]>(() => (location.state as { files?: File[] } | null)?.files ?? []);
+  const [dragDepth, setDragDepth] = useState(0);
 
   useEffect(() => {
     localStorage.setItem(draftKey(id), value);
@@ -121,22 +127,20 @@ function Conversation({ id }: { id: string }) {
     if (error) show(error, "danger");
   };
 
-  const send = async () => {
-    const text = value.trim();
-    if (!text) return;
+  const sendText = async (text: string, code = false, replyTo?: string) => {
     const messageId = crypto.randomUUID();
     await db.messages.add({
       id: messageId,
       conversationId: id,
       sender: "me",
       text,
-      isCode,
-      replyToId: replyToId ?? undefined,
+      isCode: code,
+      replyToId: replyTo,
       reactions: [],
       createdAt: Date.now(),
       status: "sending",
     });
-    const sent = getConnection(id)?.sendChat(messageId, text, isCode) ?? false;
+    const sent = getConnection(id)?.sendChat(messageId, text, code) ?? false;
     // Never downgrade: the receipt can land before this write does.
     await db.messages
       .where("id")
@@ -144,6 +148,12 @@ function Conversation({ id }: { id: string }) {
       .modify((m) => {
         if (m.status === "sending") m.status = sent ? "sent" : isContact ? "queued" : "failed";
       });
+  };
+
+  const send = async () => {
+    const text = value.trim();
+    if (!text) return;
+    await sendText(text, isCode, replyToId ?? undefined);
     setValue("");
     setReplyToId(null);
     setIsCode(false);
@@ -189,6 +199,14 @@ function Conversation({ id }: { id: string }) {
       }
     }
   };
+
+  const canSendFiles = liveState === "connected" || isContact;
+  const stage = (list: File[]) => {
+    if (!list.length) return;
+    if (!canSendFiles) show("Connect with them first to send files", "warning");
+    else setStaged((prev) => [...prev, ...list]);
+  };
+  const hasFiles = (e: React.DragEvent) => e.dataTransfer.types.includes("Files");
 
   const react = async (messageId: string, emoji: string) => {
     const msg = messageById.get(messageId);
@@ -260,7 +278,38 @@ function Conversation({ id }: { id: string }) {
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div
+      className="relative flex h-full min-h-0 flex-col"
+      onDragEnter={(e) => hasFiles(e) && setDragDepth((d) => d + 1)}
+      onDragLeave={(e) => hasFiles(e) && setDragDepth((d) => Math.max(0, d - 1))}
+      onDragOver={(e) => hasFiles(e) && e.preventDefault()}
+      onDrop={(e) => {
+        if (!hasFiles(e)) return;
+        e.preventDefault();
+        setDragDepth(0);
+        stage(Array.from(e.dataTransfer.files));
+      }}
+    >
+      {dragDepth > 0 && (
+        <div className="pointer-events-none absolute inset-2 z-50 flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-accent bg-bg/90">
+          <Upload className="size-10 text-accent" />
+          <p className="text-base font-semibold text-text-primary">
+            {canSendFiles ? `Drop to send to ${conversation.peerNickname}` : "Connect first to send files"}
+          </p>
+        </div>
+      )}
+      {staged.length > 0 && canSendFiles && (
+        <SendPreview
+          files={staged}
+          peerName={conversation.peerNickname}
+          onChange={setStaged}
+          onSend={async (files, caption) => {
+            setStaged([]);
+            await sendFiles(files);
+            if (caption) await sendText(caption);
+          }}
+        />
+      )}
       <ChatHeader
         nickname={conversation.peerNickname}
         avatarDataUrl={conversation.peerAvatarDataUrl}
@@ -347,7 +396,7 @@ function Conversation({ id }: { id: string }) {
         onCancelReply={() => setReplyToId(null)}
         isCode={isCode}
         onToggleCode={() => setIsCode((v) => !v)}
-        onSendFiles={liveState === "connected" || isContact ? sendFiles : undefined}
+        onSendFiles={canSendFiles ? (files, voice) => (voice ? sendFiles(files, true) : stage(files)) : undefined}
       />
 
       <ReportDialog

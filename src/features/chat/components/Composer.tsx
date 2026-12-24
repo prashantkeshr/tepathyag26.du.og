@@ -84,12 +84,6 @@ export function Composer({
   return (
     <div
       className="relative bg-bg-elevated px-2 py-2 sm:px-3"
-      onDragOver={(e) => onSendFiles && e.preventDefault()}
-      onDrop={(e) => {
-        if (!onSendFiles) return;
-        e.preventDefault();
-        onSendFiles(Array.from(e.dataTransfer.files));
-      }}
     >
       {replyTo && (
         <div className="mb-2 flex items-center justify-between rounded-lg border-l-4 border-accent bg-surface-2 px-3 py-1.5">

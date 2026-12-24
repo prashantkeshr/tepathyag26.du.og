@@ -1,6 +1,6 @@
 import { NavLink } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
-import { Search, Shuffle, Info } from "lucide-react";
+import { Search, QrCode, Info } from "lucide-react";
 import { db } from "@/services/storage/db";
 import { LogoMark } from "@/components/ui/Logo";
 import { Avatar } from "@/components/ui/Avatar";
@@ -30,11 +30,11 @@ export function Sidebar({ onOpenCommandPalette }: { onOpenCommandPalette: () => 
 
       <div className="px-3 pb-3">
         <NavLink
-          to="/discover/random"
+          to="/chats/new"
           className="flex w-full items-center justify-center gap-2 rounded-[var(--radius-md)] bg-accent px-3 py-2.5 text-sm font-medium text-text-on-accent hover:bg-accent-hover transition-colors"
         >
-          <Shuffle className="size-4" />
-          Random Conversation
+          <QrCode className="size-4" />
+          New chat
         </NavLink>
       </div>
 

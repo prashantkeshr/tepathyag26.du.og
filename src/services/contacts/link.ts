@@ -10,7 +10,11 @@ import { loadCertificate } from "./certificate";
 const RETRY_MS = 2000;
 const STALL_MS = 30000;
 
+/** How far pairing has got: no broker yet, listening, or talking to a peer. */
+export type LinkPhase = "reaching" | "waiting" | "found";
+
 export interface LinkOptions {
+  onPhase?: (phase: LinkPhase) => void;
   secret: string;
   role: "host" | "guest";
   /** While true, the guest doesn't ask for a new connection. */
@@ -62,6 +66,7 @@ export async function linkPeer(options: LinkOptions): Promise<() => void> {
     const { t, from, boot, code } = m;
     if (stopped || typeof from !== "string" || typeof boot !== "string") return;
     if (options.accept && !(await options.accept(from))) return;
+    if ((role === "host" && t === "join") || (role === "guest" && t === "offer")) options.onPhase?.("found");
     if (role === "host" && t === "join") {
       if (attempt?.boot === boot) {
         if (attempt.offer) channel?.send({ t: "offer", from: deviceId(), boot, code: attempt.offer });
@@ -85,9 +90,17 @@ export async function linkPeer(options: LinkOptions): Promise<() => void> {
     }
   };
 
-  channel = (options.signaling ?? mqttSignaling)(room, (m) => {
-    onMessage(m).catch(() => drop());
-  });
+  let found = false;
+  channel = (options.signaling ?? mqttSignaling)(
+    room,
+    (m) => {
+      found = true;
+      onMessage(m).catch(() => drop());
+    },
+    () => {
+      if (!found) options.onPhase?.("waiting");
+    },
+  );
 
   const ask = () => {
     if (role !== "guest" || stopped || options.isLive?.()) return;

@@ -79,6 +79,7 @@ It's designed as a serious alternative to old-style anonymous video-chat sites: 
 - **Short codes and contacts** — Two people can pair with a short code and are then saved as contacts that reconnect automatically while both have the app open. To find each other, devices exchange encrypted setup data through public MQTT brokers; messages, files and calls don't pass through them. Unsent messages are queued. An optional TURN server can be added in Settings. *Not yet tested between two separate devices.*
 - **Chats hub and calls** — Chats is the hub: new chat, contacts, unread counts. Calls ring before connecting (accept, decline, busy, 40-second timeout). Optional notifications while the app is open in the background. Each contact's device identity is pinned and a change is flagged.
 - Messenger-style screens: chat list beside the conversation with search, unread and call tabs; date separators, typing indicator, emoji, attachment menu, image viewer, voice-note player, full-screen calls with camera switching, and a call log.
+- Connect by QR code: show a code, scan it with any camera or the built-in scanner, open an invite link, or type the code. New users only need a name. Drag, drop or paste files into a chat and preview them before sending.
 - **Media sharing** — photos, videos, files (up to 50 MB) and voice messages over a dedicated data channel, chunked and SHA-256 verified, with delivery ticks. Received files are never opened automatically; SVG/HTML are download-only. *Not yet tested between two separate devices.*
 - Local-first storage on IndexedDB (Dexie) — profile, saved people, conversations, messages, and ideas persist on-device
 - Real, working Settings: theme control, live storage-usage inspector, one-click local data reset, profile editing
@@ -86,7 +87,7 @@ It's designed as a serious alternative to old-style anonymous video-chat sites: 
 - Installable PWA groundwork — manifest, icons, and offline-safe shell
 
 **Designed and scaffolded, shipping in upcoming phases** (see [Roadmap](#roadmap)):
-- Audio/video calling, a bundled TURN relay for restrictive networks (you can add your own in Settings) · Automatic random matching (needs a signaling *server*, which Mode A intentionally doesn't require) · QR-code and shareable-link invites for rooms · Topic/group rooms (need a server-assisted SFU) · Idea whiteboard & code sharing · Resumable file transfer and delivery while the app is closed · Full privacy center · Connection diagnostics · Full offline PWA · i18n (English, Hindi, and more)
+- Audio/video calling, a bundled TURN relay for restrictive networks (you can add your own in Settings) · Automatic random matching (needs a signaling *server*, which Mode A intentionally doesn't require) · Topic/group rooms (need a server-assisted SFU) · Idea whiteboard & code sharing · Resumable file transfer and delivery while the app is closed · Full privacy center · Connection diagnostics · Full offline PWA · i18n (English, Hindi, and more)
 
 Every unfinished feature says so honestly in the UI — Telepathy never simulates a fake "connecting…" animation or a matching flow that isn't actually wired up.
 
@@ -199,7 +200,7 @@ Telepathy is built in 12 phases. Status:
 - [x] **Phase 3 — Discovery:** matching UI, interests, topics, language exchange, random-mode architecture
 - [x] **Phase 4 — Chat:** chat UI, local messages, connection state, conversation tools
 - [~] **Phase 5 — WebRTC:** peer connection abstraction ✅, data channels ✅ (real P2P text chat, manual signaling), audio/video ✅ code complete — call renegotiation, mic/camera mute, fallback on permission denial all verified working, but full device-to-device media *streaming* hasn't been tested on real hardware yet (only the failure/fallback path was verifiable in the dev sandbox — verify this before relying on it), reconnection (partial — loss is detected accurately; Mode A has no persistent signaling channel to auto-renegotiate over)
-- [~] **Phase 6 — Rooms:** private rooms ✅, room codes ✅ (pulled forward as Phase 5's signaling mechanism), invitation links ⏳, QR ⏳, topic/group rooms ⏳ (need a server-assisted SFU)
+- [~] **Phase 6 — Rooms:** private rooms ✅, room codes ✅ (pulled forward as Phase 5's signaling mechanism), invitation links ✅, QR ✅, topic/group rooms ⏳ (need a server-assisted SFU)
 - [ ] **Phase 7 — Knowledge Exchange:** ideas, notes, whiteboard, lightweight code sharing
 - [~] **Phase 8 — File Transfer:** chunking ✅, progress ✅, integrity verification ✅, retry/resume ⏳
 - [ ] **Phase 9 — Safety:** block, report, mute, privacy center

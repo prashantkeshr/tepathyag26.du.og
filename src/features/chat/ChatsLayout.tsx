@@ -113,7 +113,16 @@ export function ChatsLayout() {
                 );
               })
             : rows.map((r) => (
-                <button key={r.id} onClick={() => navigate(`/chats/${r.id}`)} aria-current={r.id === openId || undefined} className={cn("flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-surface-2", r.id === openId && "bg-surface-2")}>
+                <button
+                  key={r.id}
+                  onClick={() => navigate(`/chats/${r.id}`)}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    const files = Array.from(e.dataTransfer.files);
+                    // A fresh key remounts the chat even if it is already open.
+                    if (files.length) navigate(`/chats/${r.id}`, { state: { files } });
+                  }} aria-current={r.id === openId || undefined} className={cn("flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-surface-2", r.id === openId && "bg-surface-2")}>
                   <Avatar name={r.peerNickname} src={r.peerAvatarDataUrl} status={getConnection(r.id)?.state === "connected" ? "online" : undefined} />
                   <span className="min-w-0 flex-1 border-b border-border pb-2.5 -mb-2.5">
                     <span className="flex items-baseline gap-2">
@@ -144,6 +153,7 @@ export function ChatsLayout() {
           <div className="flex flex-1 flex-col items-center justify-center gap-3 px-8 text-center">
             <MessageSquarePlus className="size-12 text-text-tertiary" />
             <p className="text-lg font-semibold text-text-primary">Pick a chat, or start one</p>
+            <p className="text-sm text-text-secondary">You can also drag files onto a chat in the list.</p>
             <button onClick={() => navigate("/chats/new")} className="rounded-full bg-accent px-4 py-2 text-sm font-medium text-text-on-accent">
               New chat
             </button>

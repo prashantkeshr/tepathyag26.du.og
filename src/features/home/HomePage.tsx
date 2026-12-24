@@ -5,7 +5,6 @@ import {
   Compass,
   Languages,
   Lightbulb,
-  MessageCircle,
   Hash,
   DoorClosed,
   Users,
@@ -13,10 +12,9 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { db } from "@/services/storage/db";
+import { ConnectHero } from "@/features/home/ConnectHero";
 import { Card, CardInteractive } from "@/components/ui/Card";
-import { Button } from "@/components/ui/Button";
 import { Chip } from "@/components/ui/Chip";
-import { EmptyState } from "@/components/ui/EmptyState";
 import { HeroVisual } from "@/components/ui/HeroVisual";
 import { suggestTopics } from "@/services/matching/topicSuggestions";
 
@@ -54,7 +52,6 @@ export function HomePage() {
   // undefined = still loading, null = confirmed no profile yet
   const profile = useLiveQuery(async () => (await db.profile.get("local")) ?? null, []);
   const savedPeopleCount = useLiveQuery(() => db.savedPeople.count(), [], 0);
-  const conversationCount = useLiveQuery(() => db.conversations.count(), [], 0);
   const ideaCount = useLiveQuery(() => db.ideas.count(), [], 0);
   const topics = profile ? suggestTopics(profile) : [];
 
@@ -65,10 +62,10 @@ export function HomePage() {
         <div className="relative mx-auto grid max-w-5xl grid-cols-1 items-center gap-6 px-5 py-10 sm:px-8 md:grid-cols-2 md:py-14">
           <div className="animate-fade-in-up">
             <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
-              Who would you like to <span className="gradient-text">meet</span>?
+              Connect and <span className="gradient-text">chat</span>, directly.
             </h1>
             <p className="mt-3 max-w-md text-[15px] text-text-secondary">
-              Meet someone new. Find something in common. Start a meaningful conversation.
+              Scan a QR code or share one. Messages, calls and files go straight between your devices.
             </p>
           </div>
           <HeroVisual className="mx-auto hidden h-48 w-full max-w-sm md:block" />
@@ -76,18 +73,8 @@ export function HomePage() {
       </div>
 
       <div className="mx-auto max-w-5xl px-5 py-8 sm:px-8">
-        {profile === null && (
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-lg)] border border-accent/30 bg-accent-muted p-4">
-            <div>
-              <p className="text-sm font-semibold text-text-primary">Create your Telepathy profile</p>
-              <p className="text-[13px] text-text-secondary">
-                Your profile helps Telepathy find better conversations. It stays on your device, and
-                you control what others can see — no account or real name needed.
-              </p>
-            </div>
-            <Button onClick={() => navigate("/onboarding")}>Get started</Button>
-          </div>
-        )}
+        <ConnectHero />
+        <h2 className="mb-3 text-sm font-semibold text-text-primary">Explore</h2>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {primaryActions.map((action, i) => (
             <CardInteractive
@@ -106,24 +93,6 @@ export function HomePage() {
             </CardInteractive>
           ))}
         </div>
-
-        <section className="mt-10">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-text-primary">Continue</h2>
-          </div>
-          {conversationCount === 0 ? (
-            <EmptyState
-              icon={<MessageCircle />}
-              title="No conversations yet"
-              description="Conversations you save will show up here so you can pick them back up."
-              action={
-                <Button size="sm" variant="outline" onClick={() => navigate("/discover/random")}>
-                  Start a conversation
-                </Button>
-              }
-            />
-          ) : null}
-        </section>
 
         {profile && profile.interests.length > 0 && (
           <section className="mt-10">

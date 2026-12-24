@@ -3,7 +3,7 @@ import { getConnection, registerConnection, removeConnection } from "@/services/
 import type { WebRTCService } from "@/services/webrtc/WebRTCService";
 import { generateCode } from "@/services/signaling/crypto";
 import { deviceId } from "./identity";
-import { linkPeer } from "./link";
+import { linkPeer, type LinkPhase } from "./link";
 import { bindSession } from "./session";
 
 const links = new Map<string, { secret: string; stop: Promise<() => void> }>();
@@ -109,10 +109,12 @@ export async function pair(
   code: string,
   role: "host" | "guest",
   onPaired: (conversationId: string) => void,
+  onPhase?: (phase: LinkPhase) => void,
 ): Promise<() => void> {
   const stop = await linkPeer({
     secret: `pair/${code}`,
     role,
+    onPhase,
     accept: async (peerId) => !(await isBlocked(peerId)),
     onConnected: async (service, peerId) => {
       stop();
