@@ -60,6 +60,7 @@ export interface MessageRecord {
   createdAt: number;
   /** Delivery state of my own messages; "sent" means handed to the channel. */
   status?: "queued" | "sending" | "sent" | "delivered" | "failed";
+  unread?: boolean;
   /** The sender's id for a received message, used to ignore resends. */
   remoteId?: string;
   attachment?: Attachment;
@@ -107,6 +108,10 @@ export interface ContactRecord {
   secret: string;
   conversationId: string;
   addedAt: number;
+  /** Their certificate, pinned on first connection. */
+  fingerprint?: string;
+  /** Set when they turn up with a different one, until the user confirms. */
+  pendingFingerprint?: string;
 }
 
 export interface SettingRecord {

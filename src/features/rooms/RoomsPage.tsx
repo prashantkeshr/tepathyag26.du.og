@@ -5,7 +5,6 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Card } from "@/components/ui/Card";
 import { PhaseNotice } from "@/components/ui/PhaseNotice";
-import { QuickConnect } from "@/features/rooms/components/QuickConnect";
 
 export function RoomsPage() {
   const navigate = useNavigate();
@@ -37,7 +36,10 @@ export function RoomsPage() {
           />
         ) : (
           <div className="mx-auto max-w-xl space-y-3">
-            <QuickConnect />
+            <Card className="hover-lift cursor-pointer p-5" onClick={() => navigate("/chats/new")}>
+              <p className="text-sm font-semibold text-text-primary">New chat with a short code</p>
+              <p className="text-[13px] text-text-secondary">The easiest way. You are saved as contacts.</p>
+            </Card>
             <Card
               className="hover-lift flex cursor-pointer items-center gap-4 p-5"
               onClick={() => navigate("/rooms/host")}
@@ -63,9 +65,7 @@ export function RoomsPage() {
               </div>
             </Card>
 
-            <PhaseNotice>
-              Prefer no brokers at all? Create or join a room below with long codes you exchange yourselves.
-            </PhaseNotice>
+            <PhaseNotice>The two options below use long codes you pass along yourselves, with no brokers.</PhaseNotice>
           </div>
         )}
       </div>

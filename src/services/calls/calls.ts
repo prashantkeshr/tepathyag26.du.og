@@ -1,0 +1,157 @@
+/** One call at a time, owned here rather than by a screen, so it rings wherever
+ * you are and survives navigation. Invite, accept and decline travel over the
+ * chat channel; media is added only after the call is accepted. */
+import { getConnection } from "@/services/webrtc/activeConnections";
+import { requestMedia, mediaFailureMessages } from "@/services/webrtc/media";
+import { raiseAlert } from "@/services/alerts/alerts";
+import type { WebRTCService } from "@/services/webrtc/WebRTCService";
+
+const RING_MS = 40000;
+
+export interface Call {
+  conversationId: string;
+  direction: "in" | "out";
+  kind: "video" | "audio";
+  status: "ringing" | "connecting" | "active";
+  local: MediaStream | null;
+  remote: MediaStream | null;
+  micOn: boolean;
+  cameraOn: boolean;
+}
+
+let call: Call | null = null;
+let service: WebRTCService | null = null;
+let timer: ReturnType<typeof setTimeout> | undefined;
+let mediaAdded = false;
+const listeners = new Set<() => void>();
+
+export const getCall = () => call;
+export function subscribeCall(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+function set(next: Call | null) {
+  call = next;
+  listeners.forEach((l) => l());
+}
+const update = (patch: Partial<Call>) => call && set({ ...call, ...patch });
+
+function finish(notice?: string) {
+  if (!call) return;
+  clearTimeout(timer);
+  call.local?.getTracks().forEach((t) => t.stop());
+  const { conversationId } = call;
+  service = null;
+  mediaAdded = false;
+  set(null);
+  if (notice) raiseAlert({ conversationId, text: notice });
+}
+
+export function endCall(notice?: string) {
+  service?.endCall();
+  finish(notice);
+}
+
+async function getMedia(kind: "video" | "audio") {
+  let result = await requestMedia(kind);
+  // No usable camera: carry on as a voice call.
+  if (!result.stream && kind === "video" && result.error !== "denied") {
+    kind = "audio";
+    result = await requestMedia(kind);
+  }
+  return { ...result, kind };
+}
+
+/** Returns an error message, or nothing once it's ringing. */
+export async function startCall(conversationId: string, wanted: "video" | "audio"): Promise<string | void> {
+  const peer = getConnection(conversationId);
+  if (call) return "You're already in a call";
+  if (peer?.state !== "connected") return "Not connected";
+  const { stream, error, kind } = await getMedia(wanted);
+  if (!stream) return mediaFailureMessages[error ?? "unknown"];
+  if (call) {
+    stream.getTracks().forEach((t) => t.stop());
+    return "You're already in a call";
+  }
+  service = peer;
+  set({ conversationId, direction: "out", kind, status: "ringing", local: stream, remote: null, micOn: true, cameraOn: kind === "video" });
+  peer.sendCallSignal("invite", kind === "video");
+  timer = setTimeout(() => endCall("No answer"), RING_MS);
+}
+
+export async function acceptCall(audioOnly = false): Promise<string | void> {
+  if (!call || call.direction !== "in" || call.status !== "ringing") return;
+  const ringing = call;
+  clearTimeout(timer);
+  update({ status: "connecting" });
+  const { stream, error, kind } = await getMedia(audioOnly ? "audio" : ringing.kind);
+  if (!call || call.conversationId !== ringing.conversationId) {
+    stream?.getTracks().forEach((t) => t.stop());
+    return;
+  }
+  if (!stream) {
+    declineCall();
+    return mediaFailureMessages[error ?? "unknown"];
+  }
+  update({ local: stream, kind, cameraOn: kind === "video" });
+  service?.sendCallSignal("accept", kind === "video");
+}
+
+export function declineCall() {
+  service?.sendCallSignal("decline", false);
+  finish();
+}
+
+export function toggleTrack(kind: "audio" | "video") {
+  if (!call) return;
+  const on = kind === "audio" ? !call.micOn : !call.cameraOn;
+  call.local?.getTracks().filter((t) => t.kind === kind).forEach((t) => (t.enabled = on));
+  update(kind === "audio" ? { micOn: on } : { cameraOn: on });
+}
+
+/** Wire a connection's call traffic. Called once per connection. */
+export function attachCalls(conversationId: string, peer: WebRTCService) {
+  const current = () => service === peer && call !== null;
+
+  peer.calls.on(({ action, video }) => {
+    if (action === "invite") {
+      if (call) return peer.sendCallSignal("busy", false);
+      service = peer;
+      const kind = video ? "video" : "audio";
+      set({ conversationId, direction: "in", kind, status: "ringing", local: null, remote: null, micOn: true, cameraOn: video });
+      timer = setTimeout(() => finish("Missed call"), RING_MS);
+      raiseAlert({ conversationId, text: `Incoming ${kind} call`, systemOnly: true });
+    } else if (!current()) {
+      return;
+    } else if (action === "accept" && call!.direction === "out" && call!.local) {
+      clearTimeout(timer);
+      mediaAdded = true;
+      update({ status: "connecting" });
+      peer.addMedia(call!.local);
+    } else if (action === "decline") {
+      finish("Call declined");
+    } else if (action === "busy") {
+      finish("They're on another call");
+    }
+  });
+
+  peer.onRemoteStream((remote) => {
+    if (!current() || !call!.local) return;
+    // The callee adds its media after the caller's offer arrives, so the two
+    // renegotiations don't collide.
+    if (call!.direction === "in" && !mediaAdded) {
+      mediaAdded = true;
+      peer.addMedia(call!.local);
+    }
+    update({ remote, status: "active" });
+  });
+  peer.onCallEnd(() => {
+    if (current()) finish("Call ended");
+  });
+  peer.onStateChange((state) => {
+    if (current() && (state === "closed" || state === "failed" || state === "reconnecting")) finish("Call lost");
+  });
+}

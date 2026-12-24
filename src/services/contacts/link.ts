@@ -5,6 +5,7 @@ import { deriveRoom } from "@/services/signaling/crypto";
 import { mqttSignaling, type SignalingChannel, type SignalingFactory, type SignalMessage } from "@/services/signaling/signaling";
 import { WebRTCService } from "@/services/webrtc/WebRTCService";
 import { deviceId } from "./identity";
+import { loadCertificate } from "./certificate";
 
 const RETRY_MS = 2000;
 const STALL_MS = 30000;
@@ -31,6 +32,7 @@ interface Attempt {
 export async function linkPeer(options: LinkOptions): Promise<() => void> {
   const { role, secret } = options;
   const create = options.createService ?? (() => new WebRTCService());
+  if (!options.createService) await loadCertificate();
   const room = await deriveRoom(secret);
   let attempt: Attempt | null = null;
   let channel: SignalingChannel | null = null;

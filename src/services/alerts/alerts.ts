@@ -1,0 +1,35 @@
+/** Tells the user about something in a chat they aren't looking at: a system
+ * notification if the app is in the background, otherwise an in-app card. */
+export interface Alert {
+  conversationId: string;
+  text: string;
+  /** Skip the in-app card, e.g. because a ringing screen is already shown. */
+  systemOnly?: boolean;
+}
+
+const listeners = new Set<(a: Alert) => void>();
+
+export function onAlert(listener: (a: Alert) => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export const isViewing = (conversationId: string) =>
+  location.pathname === `/chats/${conversationId}` && !document.hidden;
+
+export function raiseAlert(alert: Alert) {
+  if (document.hidden && "Notification" in window && Notification.permission === "granted") {
+    try {
+      const n = new Notification("Telepathy", { body: alert.text.slice(0, 80), tag: alert.conversationId });
+      n.onclick = () => {
+        window.focus();
+        listeners.forEach((l) => l({ ...alert, systemOnly: false }));
+      };
+    } catch {
+      // Some mobile browsers only allow notifications from a service worker.
+    }
+  }
+  if (!alert.systemOnly && !isViewing(alert.conversationId)) listeners.forEach((l) => l(alert));
+}

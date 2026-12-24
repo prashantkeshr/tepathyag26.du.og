@@ -3,6 +3,7 @@ import { NavLink } from "react-router-dom";
 import { Menu, Search } from "lucide-react";
 import { Logo } from "@/components/ui/Logo";
 import { IconButton } from "@/components/ui/IconButton";
+import { UnreadBadge } from "@/layouts/UnreadBadge";
 import { bottomNavItems } from "@/layouts/nav-items";
 import { MoreSheet } from "@/layouts/MoreSheet";
 import { cn } from "@/utils/cn";
@@ -33,13 +34,14 @@ export function BottomNav() {
             end={item.end}
             className={({ isActive }) =>
               cn(
-                "flex flex-1 flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-medium",
+                "relative flex flex-1 flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-medium",
                 isActive ? "text-accent" : "text-text-tertiary",
               )
             }
           >
             <item.icon className="size-5" />
             {item.label}
+            {item.to === "/chats" && <UnreadBadge className="absolute right-[22%] top-1" />}
           </NavLink>
         ))}
         <button

@@ -8,7 +8,36 @@ import { bindSession } from "./session";
 
 const links = new Map<string, { secret: string; stop: Promise<() => void> }>();
 
+/** Contacts whose identity changed; no connection until the user confirms. */
+const held = new Set<string>();
+
 const isBlocked = async (peerId: string) => (await db.blockedUsers.get(peerId)) !== undefined;
+
+async function rememberOwnFingerprint(service: WebRTCService) {
+  const { local } = service.fingerprints();
+  if (local) await db.settings.put({ key: "fingerprint", value: local });
+}
+
+/** Pins a contact's certificate and refuses a different one until confirmed. */
+async function sameIdentity(contactId: string, service: WebRTCService) {
+  const contact = await db.contacts.get(contactId);
+  const { remote } = service.fingerprints();
+  if (!contact || !remote) return true;
+  if (contact.fingerprint && contact.fingerprint !== remote) {
+    held.add(contactId);
+    await db.contacts.update(contactId, { pendingFingerprint: remote });
+    return false;
+  }
+  await db.contacts.update(contactId, { fingerprint: remote });
+  return true;
+}
+
+export async function trustNewIdentity(contactId: string) {
+  const contact = await db.contacts.get(contactId);
+  if (!contact?.pendingFingerprint) return;
+  await db.contacts.update(contactId, { fingerprint: contact.pendingFingerprint, pendingFingerprint: undefined });
+  held.delete(contactId);
+}
 
 async function openConversation(conversationId: string, service: WebRTCService) {
   if (!(await db.conversations.get(conversationId))) {
@@ -22,6 +51,7 @@ async function openConversation(conversationId: string, service: WebRTCService) 
  * after contacts change. */
 export async function syncContacts() {
   const contacts = await db.contacts.toArray();
+  for (const c of contacts) if (c.pendingFingerprint) held.add(c.id);
   for (const [id, link] of links) {
     if (!contacts.some((c) => c.id === id && c.secret === link.secret)) {
       link.stop.then((stop) => stop());
@@ -35,10 +65,12 @@ export async function syncContacts() {
       stop: linkPeer({
         secret: c.secret,
         role: deviceId() < c.id ? "host" : "guest",
-        isLive: () => getConnection(c.conversationId)?.state === "connected",
-        accept: (peerId) => peerId === c.id,
-        onConnected: (service) => {
-          openConversation(c.conversationId, service);
+        isLive: () => held.has(c.id) || getConnection(c.conversationId)?.state === "connected",
+        accept: (peerId) => peerId === c.id && !held.has(c.id),
+        onConnected: async (service) => {
+          await rememberOwnFingerprint(service);
+          if (await sameIdentity(c.id, service)) await openConversation(c.conversationId, service);
+          else service.close();
         },
       }),
     });
@@ -62,8 +94,12 @@ async function conversationFor(peerId: string) {
   return (await db.contacts.get(peerId))?.conversationId ?? crypto.randomUUID();
 }
 
-async function remember(peerId: string, secret: string, conversationId: string) {
-  await db.contacts.put({ id: peerId, secret, conversationId, addedAt: Date.now() });
+// Pairing again with a fresh code is itself a confirmation, so it re-pins.
+async function remember(peerId: string, secret: string, conversationId: string, service: WebRTCService) {
+  held.delete(peerId);
+  await rememberOwnFingerprint(service);
+  const { remote } = service.fingerprints();
+  await db.contacts.put({ id: peerId, secret, conversationId, addedAt: Date.now(), fingerprint: remote });
   await syncContacts();
 }
 
@@ -82,12 +118,12 @@ export async function pair(
       stop();
       const conversationId = await conversationFor(peerId);
       if (role === "guest") {
-        service.contacts.on((secret) => remember(peerId, secret, conversationId));
+        service.contacts.on((secret) => remember(peerId, secret, conversationId, service));
       }
       await openConversation(conversationId, service);
       if (role === "host") {
         const secret = generateCode() + generateCode() + generateCode() + generateCode();
-        await remember(peerId, secret, conversationId);
+        await remember(peerId, secret, conversationId, service);
         service.sendContact(secret);
       }
       onPaired(conversationId);

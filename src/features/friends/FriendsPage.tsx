@@ -7,7 +7,6 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Button } from "@/components/ui/Button";
 import { Avatar } from "@/components/ui/Avatar";
 import { Card } from "@/components/ui/Card";
-import { ContactList } from "@/features/friends/ContactList";
 
 export function FriendsPage() {
   const navigate = useNavigate();
@@ -17,7 +16,6 @@ export function FriendsPage() {
     <div>
       <PageHeader title="Friends" description="People you've saved from past conversations. Stored on this device only." />
       <div className="px-5 py-6 sm:px-8">
-        <ContactList />
         {people && people.length > 0 ? (
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {people.map((p) => (

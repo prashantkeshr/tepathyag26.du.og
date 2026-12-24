@@ -4,6 +4,7 @@ import { Search, Shuffle, Info } from "lucide-react";
 import { db } from "@/services/storage/db";
 import { LogoMark } from "@/components/ui/Logo";
 import { Avatar } from "@/components/ui/Avatar";
+import { UnreadBadge } from "@/layouts/UnreadBadge";
 import { primaryNavItems, settingsNavItem } from "@/layouts/nav-items";
 import { cn } from "@/utils/cn";
 
@@ -54,6 +55,7 @@ export function Sidebar({ onOpenCommandPalette }: { onOpenCommandPalette: () => 
           >
             <item.icon className="size-4" />
             {item.label}
+            {item.to === "/chats" && <UnreadBadge className="ml-auto" />}
           </NavLink>
         ))}
       </nav>

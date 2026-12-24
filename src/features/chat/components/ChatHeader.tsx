@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowLeft, Bookmark, BookmarkCheck, Download, Trash2, ShieldAlert, ShieldX, Search, Video, Phone } from "lucide-react";
+import { ArrowLeft, Bookmark, BookmarkCheck, Download, Trash2, ShieldAlert, ShieldX, Search, Video, Phone, MoreVertical } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { Avatar } from "@/components/ui/Avatar";
 import { IconButton } from "@/components/ui/IconButton";
@@ -35,7 +35,7 @@ export function ChatHeader({
   onSearchToggle,
   onStartVideoCall,
   onStartAudioCall,
-  inCall,
+  callsDisabled,
   backTo,
 }: {
   nickname: string;
@@ -51,14 +51,16 @@ export function ChatHeader({
   onSearchToggle?: () => void;
   onStartVideoCall?: () => void;
   onStartAudioCall?: () => void;
-  inCall?: boolean;
+  callsDisabled?: boolean;
   backTo: string;
 }) {
   const navigate = useNavigate();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // On narrow screens everything but the call buttons folds into a menu row.
+  const [more, setMore] = useState(false);
 
   return (
-    <div className="flex items-center gap-3 border-b border-border bg-bg-elevated px-4 py-3">
+    <div className="flex flex-wrap items-center gap-2 border-b border-border bg-bg-elevated px-3 py-3 sm:gap-3 sm:px-4">
       <IconButton label="Back" variant="ghost" onClick={() => navigate(backTo)}>
         <ArrowLeft />
       </IconButton>
@@ -73,16 +75,21 @@ export function ChatHeader({
         </div>
       </div>
       <div className="flex items-center gap-0.5">
-        {onStartAudioCall && !inCall && (
-          <IconButton label="Start voice call" variant="ghost" onClick={onStartAudioCall}>
+        {onStartAudioCall && (
+          <IconButton label="Start voice call" variant="ghost" disabled={callsDisabled} className="disabled:opacity-40" onClick={onStartAudioCall}>
             <Phone />
           </IconButton>
         )}
-        {onStartVideoCall && !inCall && (
-          <IconButton label="Start video call" variant="ghost" onClick={onStartVideoCall}>
+        {onStartVideoCall && (
+          <IconButton label="Start video call" variant="ghost" disabled={callsDisabled} className="disabled:opacity-40" onClick={onStartVideoCall}>
             <Video />
           </IconButton>
         )}
+        <IconButton label="More actions" variant="ghost" className="sm:hidden" active={more} onClick={() => setMore((v) => !v)}>
+          <MoreVertical />
+        </IconButton>
+      </div>
+      <div className={`${more ? "flex" : "hidden"} w-full justify-end gap-0.5 sm:flex sm:w-auto`}>
         {onSearchToggle && (
           <IconButton label="Search in conversation" variant="ghost" onClick={onSearchToggle}>
             <Search />

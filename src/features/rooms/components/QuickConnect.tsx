@@ -13,6 +13,15 @@ export function QuickConnect() {
   const hasProfile = useLiveQuery(async () => (await db.profile.get("local")) !== undefined, []);
   const [input, setInput] = useState("");
   const [active, setActive] = useState<{ code: string; role: "host" | "guest" } | null>(null);
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!active) return;
+    const timer = setTimeout(() => setSlow(true), active.role === "guest" ? 20000 : 90000);
+    return () => {
+      clearTimeout(timer);
+      setSlow(false);
+    };
+  }, [active]);
   const cancel = useRef<Promise<() => void> | null>(null);
 
   const stop = () => {
@@ -48,6 +57,12 @@ export function QuickConnect() {
           <p className="flex items-center justify-center gap-2 text-sm text-text-secondary">
             <Spinner /> {active.role === "host" ? "Waiting for them to enter this code…" : "Looking for the other device…"}
           </p>
+          {slow && (
+            <p className="text-xs text-text-tertiary">
+              Still trying. Check that the code matches and both devices are online. Some networks block direct
+              connections; a relay server can be added in Settings.
+            </p>
+          )}
           <Button
             variant="ghost"
             size="sm"

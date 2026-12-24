@@ -7,7 +7,6 @@ import {
   MessageSquare,
   Shield,
   Video,
-  Bell,
   Database,
   Gauge,
   Globe,
@@ -29,6 +28,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
+import { AlertSettings } from "@/features/settings/AlertSettings";
 import { RelaySettings } from "@/features/settings/RelaySettings";
 import { syncContacts } from "@/services/contacts/contacts";
 
@@ -42,7 +42,6 @@ const groups: SettingsGroup[] = [
   { icon: MessageSquare, title: "Conversation", ready: false },
   { icon: Shield, title: "Privacy", ready: false },
   { icon: Video, title: "Media", ready: false },
-  { icon: Bell, title: "Notifications", ready: false },
   { icon: Gauge, title: "Performance", ready: false },
   { icon: Globe, title: "Language", ready: false },
   { icon: Accessibility, title: "Accessibility", ready: false },
@@ -171,6 +170,8 @@ export function SettingsPage() {
             Clear local data
           </Button>
         </Card>
+
+        <AlertSettings />
 
         <RelaySettings />
 

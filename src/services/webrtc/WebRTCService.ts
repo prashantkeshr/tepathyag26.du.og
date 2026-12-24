@@ -1,6 +1,7 @@
 import { nextConnectionState, type ConnectionEvent, type ConnectionState } from "@/services/connection/connectionState";
 import { encodeSignal, decodeSignal } from "./signal";
 import { iceServers } from "./ice";
+import { getCertificate, fingerprintOf } from "@/services/contacts/certificate";
 import { receiveFiles, sendFileOverChannel, type ReceivedFile } from "./fileTransfer";
 
 
@@ -9,6 +10,7 @@ const CONTROL_MARKER = "__telepathy_control__";
 type ControlMessage =
   | { marker: typeof CONTROL_MARKER; kind: "sdp"; sdpType: "offer" | "answer"; description: RTCSessionDescriptionInit }
   | { marker: typeof CONTROL_MARKER; kind: "call-end" }
+  | { marker: typeof CONTROL_MARKER; kind: "call"; action: CallAction; video: boolean }
   | { marker: typeof CONTROL_MARKER; kind: "chat"; id: string; text: string; isCode: boolean }
   | { marker: typeof CONTROL_MARKER; kind: "ack"; id: string }
   | { marker: typeof CONTROL_MARKER; kind: "contact"; secret: string };
@@ -27,6 +29,8 @@ type MessageHandler = (text: string) => void;
 type StateHandler = (state: ConnectionState) => void;
 type StreamHandler = (stream: MediaStream) => void;
 type VoidHandler = () => void;
+
+export type CallAction = "invite" | "accept" | "decline" | "busy";
 
 export interface ChatPayload {
   id: string;
@@ -82,6 +86,8 @@ export class WebRTCService {
    * and subscribing — are queued here rather than dropped. */
   private pendingMessages: string[] = [];
   private negotiating = false;
+  /** Set on the side that created the room; breaks ties when both renegotiate. */
+  private isHost = false;
   private fileChannel: RTCDataChannel | null = null;
   private fileQueue: Promise<unknown> = Promise.resolve();
   readonly chats = new Inbox<ChatPayload>();
@@ -90,9 +96,13 @@ export class WebRTCService {
   /** Long-term secret offered by the other side, for reconnecting later. */
   readonly contacts = new Inbox<string>();
   private remoteStream: MediaStream | null = null;
+  readonly calls = new Inbox<{ action: CallAction; video: boolean }>();
 
   constructor() {
-    this.pc = new RTCPeerConnection({ iceServers: iceServers() });
+    this.pc = new RTCPeerConnection({
+      iceServers: iceServers(),
+      certificates: getCertificate() ? [getCertificate()!] : undefined,
+    });
     this.pc.onconnectionstatechange = () => this.handlePcState();
     this.pc.ontrack = (e) => {
       if (!e.streams[0]) return;
@@ -188,6 +198,17 @@ export class WebRTCService {
     return true;
   }
 
+  sendCallSignal(action: CallAction, video: boolean) {
+    this.sendControl({ marker: CONTROL_MARKER, kind: "call", action, video });
+  }
+
+  fingerprints() {
+    return {
+      local: fingerprintOf(this.pc.localDescription?.sdp),
+      remote: fingerprintOf(this.pc.remoteDescription?.sdp),
+    };
+  }
+
   sendContact(secret: string) {
     this.sendControl({ marker: CONTROL_MARKER, kind: "contact", secret });
   }
@@ -223,6 +244,10 @@ export class WebRTCService {
       this.callEndHandlers.forEach((h) => h());
       return;
     }
+    if (message.kind === "call") {
+      this.calls.emit({ action: message.action, video: message.video === true });
+      return;
+    }
     if (message.kind === "chat") {
       this.chats.emit({ id: String(message.id), text: String(message.text), isCode: message.isCode === true });
       this.sendControl({ marker: CONTROL_MARKER, kind: "ack", id: message.id });
@@ -238,12 +263,15 @@ export class WebRTCService {
     }
     if (message.kind === "sdp") {
       if (message.sdpType === "offer") {
+        // Both sides offered at once: the host keeps its offer, the other
+        // side drops its own (setRemoteDescription rolls it back).
+        if (this.isHost && (this.negotiating || this.pc.signalingState !== "stable")) return;
         await this.pc.setRemoteDescription(message.description);
         const answer = await this.pc.createAnswer();
         await this.pc.setLocalDescription(answer);
         await this.waitForIceGatheringComplete();
         this.sendControl({ marker: CONTROL_MARKER, kind: "sdp", sdpType: "answer", description: this.pc.localDescription! });
-      } else {
+      } else if (this.pc.signalingState === "have-local-offer") {
         await this.pc.setRemoteDescription(message.description);
       }
     }
@@ -259,7 +287,9 @@ export class WebRTCService {
       const offer = await this.pc.createOffer();
       await this.pc.setLocalDescription(offer);
       await this.waitForIceGatheringComplete();
-      this.sendControl({ marker: CONTROL_MARKER, kind: "sdp", sdpType: "offer", description: this.pc.localDescription! });
+      if (this.pc.signalingState === "have-local-offer") {
+        this.sendControl({ marker: CONTROL_MARKER, kind: "sdp", sdpType: "offer", description: this.pc.localDescription! });
+      }
     } finally {
       this.negotiating = false;
     }
@@ -281,6 +311,7 @@ export class WebRTCService {
 
   /** Host side: create the data channel + offer, return a code to share. */
   async createOffer(): Promise<string> {
+    this.isHost = true;
     this.setState("peer_found");
     this.wireChannel(this.pc.createDataChannel("telepathy"));
     this.wireFileChannel(this.pc.createDataChannel("telepathy-files"));

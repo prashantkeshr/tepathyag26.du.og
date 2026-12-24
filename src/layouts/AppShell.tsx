@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "@/services/storage/db";
 import { syncContacts } from "@/services/contacts/contacts";
-import { setIncomingCallHandler } from "@/services/contacts/session";
+import { LiveLayer } from "@/layouts/LiveLayer";
 import { Sidebar } from "@/layouts/Sidebar";
 import { MobileTopBar, BottomNav } from "@/layouts/MobileChrome";
 import { CommandPalette } from "@/components/ui/CommandPalette";
@@ -19,10 +19,6 @@ export function AppShell() {
     { resolved: false, exists: false },
   );
 
-  const navigate = useNavigate();
-  useEffect(() => {
-    setIncomingCallHandler((conversationId) => navigate(`/chats/${conversationId}`));
-  }, [navigate]);
   useEffect(() => {
     if (profileCheck.exists) syncContacts();
   }, [profileCheck.exists]);
@@ -57,6 +53,7 @@ export function AppShell() {
         </main>
       </div>
       <BottomNav />
+      <LiveLayer />
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
     </div>
   );

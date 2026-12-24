@@ -113,7 +113,7 @@ export function Composer({
             }
           }}
           disabled={disabled}
-          placeholder={isCode ? "Paste code…" : "Write a message…"}
+          placeholder={isCode ? "Paste code…" : "Message"}
           rows={1}
           className="max-h-32 flex-1 resize-none rounded-[var(--radius-md)] border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-text-primary placeholder:text-text-tertiary outline-none focus:border-accent disabled:opacity-50"
           style={{ fontFamily: isCode ? "var(--font-mono)" : undefined }}

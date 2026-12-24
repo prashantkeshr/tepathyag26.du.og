@@ -1,21 +1,18 @@
 /** What must happen for a live connection whether or not its chat is on screen:
  * store incoming messages and files, apply receipts, flush the outbox. */
 import { db, type MessageRecord } from "@/services/storage/db";
+import { isViewing, raiseAlert } from "@/services/alerts/alerts";
+import { attachCalls } from "@/services/calls/calls";
 import { parseIntroMessage, buildIntroMessage } from "@/services/webrtc/introMessage";
 import type { WebRTCService } from "@/services/webrtc/WebRTCService";
 
 const bound = new WeakSet<WebRTCService>();
-let onIncomingCall: (conversationId: string) => void = () => {};
-
-export function setIncomingCallHandler(handler: (conversationId: string) => void) {
-  onIncomingCall = handler;
-}
 
 type Incoming = Pick<MessageRecord, "conversationId" | "text" | "isCode" | "attachment" | "remoteId">;
 
 async function addIncoming(record: Incoming) {
   // A sender retries anything unacknowledged, so the same message can arrive twice.
-  await db.transaction("rw", db.messages, async () => {
+  const added = await db.transaction("rw", db.messages, async () => {
     const duplicate =
       record.remoteId !== undefined &&
       (await db.messages
@@ -24,9 +21,18 @@ async function addIncoming(record: Incoming) {
         .filter((m) => m.remoteId === record.remoteId)
         .count()) > 0;
     if (!duplicate) {
-      await db.messages.add({ ...record, id: crypto.randomUUID(), sender: "peer", reactions: [], createdAt: Date.now() });
+      await db.messages.add({
+        ...record,
+        id: crypto.randomUUID(),
+        sender: "peer",
+        reactions: [],
+        createdAt: Date.now(),
+        unread: !isViewing(record.conversationId),
+      });
     }
+    return !duplicate;
   });
+  if (added) raiseAlert({ conversationId: record.conversationId, text: record.text });
 }
 
 export async function flushOutbox(conversationId: string, service: WebRTCService) {
@@ -85,7 +91,7 @@ export async function bindSession(conversationId: string, service: WebRTCService
   service.acks.on((id) => {
     db.messages.update(id, { status: "delivered" });
   });
-  service.onRemoteStream(() => onIncomingCall(conversationId));
+  attachCalls(conversationId, service);
 
   if (profile) {
     service.send(
