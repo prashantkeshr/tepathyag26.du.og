@@ -14,6 +14,7 @@ import { IconButton } from "@/components/ui/IconButton";
 import { getConnection, removeConnection } from "@/services/webrtc/activeConnections";
 import { parseIntroMessage } from "@/services/webrtc/introMessage";
 import { requestMedia, mediaFailureMessages } from "@/services/webrtc/media";
+import { MAX_FILE_BYTES, safeName } from "@/services/webrtc/fileTransfer";
 import type { ConnectionState } from "@/services/connection/connectionState";
 
 function draftKey(conversationId: string) {
@@ -36,6 +37,7 @@ export function ConversationView() {
   const [query, setQuery] = useState("");
   const [reportOpen, setReportOpen] = useState(false);
   const [liveState, setLiveState] = useState<ConnectionState | null>(null);
+  const [progress, setProgress] = useState<Record<string, number>>({});
 
   const [callActive, setCallActive] = useState(false);
   const [callKind, setCallKind] = useState<"video" | "audio" | null>(null);
@@ -89,6 +91,33 @@ export function ConversationView() {
         createdAt: Date.now(),
       });
     });
+    const unsubChat = service.chats.on((chat) => {
+      db.messages.add({
+        id: crypto.randomUUID(),
+        conversationId: id,
+        sender: "peer",
+        text: chat.text,
+        isCode: chat.isCode,
+        reactions: [],
+        createdAt: Date.now(),
+      });
+    });
+    const unsubFile = service.files.on((file) => {
+      db.messages
+        .add({
+          id: crypto.randomUUID(),
+          conversationId: id,
+          sender: "peer",
+          text: file.voice ? "Voice message" : file.name,
+          reactions: [],
+          createdAt: Date.now(),
+          attachment: { name: file.name, mime: file.mime, size: file.size, voice: file.voice, blob: file.blob },
+        })
+        .catch(() => show("Couldn't save the received file — storage may be full", "danger"));
+    });
+    const unsubAck = service.acks.on((messageId) => {
+      db.messages.update(messageId, { status: "delivered" });
+    });
     const unsubStream = service.onRemoteStream((stream) => {
       setRemoteStream(stream);
       if (!callActiveRef.current) {
@@ -106,6 +135,9 @@ export function ConversationView() {
       unsubState();
       unsubMessage();
       unsubStream();
+      unsubChat();
+      unsubFile();
+      unsubAck();
       unsubCallEnd();
       // Leaving the conversation mid-call: stop our own camera/mic rather
       // than leaving them hot with no visible call UI, and let the peer
@@ -199,8 +231,9 @@ export function ConversationView() {
   const send = async () => {
     const text = value.trim();
     if (!text) return;
+    const messageId = crypto.randomUUID();
     await db.messages.add({
-      id: crypto.randomUUID(),
+      id: messageId,
       conversationId: id,
       sender: "me",
       text,
@@ -208,12 +241,58 @@ export function ConversationView() {
       replyToId: replyToId ?? undefined,
       reactions: [],
       createdAt: Date.now(),
+      status: "sending",
     });
-    getConnection(id)?.send(text);
+    const sent = getConnection(id)?.sendChat(messageId, text, isCode) ?? false;
+    // Never downgrade: the receipt can land before this write does.
+    await db.messages
+      .where("id")
+      .equals(messageId)
+      .modify((m) => {
+        if (m.status === "sending") m.status = sent ? "sent" : "failed";
+      });
     setValue("");
     setReplyToId(null);
     setIsCode(false);
     localStorage.removeItem(draftKey(id));
+  };
+
+  const sendFiles = async (list: File[], voice = false) => {
+    for (const file of list) {
+      const service = getConnection(id);
+      if (!service) return;
+      const name = safeName(file.name);
+      if (file.size > MAX_FILE_BYTES) {
+        show(`${name} is over the 50 MB limit`, "warning");
+        continue;
+      }
+      const messageId = crypto.randomUUID();
+      const mime = file.type || "application/octet-stream";
+      try {
+        await db.messages.add({
+          id: messageId,
+          conversationId: id,
+          sender: "me",
+          text: voice ? "Voice message" : name,
+          reactions: [],
+          createdAt: Date.now(),
+          status: "sending",
+          attachment: { name, mime, size: file.size, voice, blob: file },
+        });
+        await service.sendFile({ id: messageId, name, mime, voice, blob: file }, (p) =>
+          setProgress((prev) => ({ ...prev, [messageId]: p })),
+        );
+        await db.messages
+          .where("id")
+          .equals(messageId)
+          .modify((m) => {
+            if (m.status === "sending") m.status = "sent";
+          });
+      } catch {
+        await db.messages.update(messageId, { status: "failed" });
+        show(`Couldn't send ${name}`, "danger");
+      }
+    }
   };
 
   const react = async (messageId: string, emoji: string) => {
@@ -236,7 +315,8 @@ export function ConversationView() {
 
   const exportConversation = () => {
     const lines = (messages ?? []).map(
-      (m) => `[${new Date(m.createdAt).toLocaleString()}] ${m.sender === "me" ? "You" : conversation.peerNickname}: ${m.text}`,
+      (m) =>
+        `[${new Date(m.createdAt).toLocaleString()}] ${m.sender === "me" ? "You" : conversation.peerNickname}: ${m.attachment ? `[attachment] ${m.attachment.name}` : m.text}`,
     );
     const blob = new Blob([lines.join("\n")], { type: "text/plain" });
     const url = URL.createObjectURL(blob);
@@ -357,6 +437,7 @@ export function ConversationView() {
               <MessageBubble
                 key={m.id}
                 message={m}
+                progress={progress[m.id]}
                 replyToMessage={m.replyToId ? messageById.get(m.replyToId) : undefined}
                 onReply={setReplyToId}
                 onDelete={deleteMessage}
@@ -375,6 +456,7 @@ export function ConversationView() {
         onCancelReply={() => setReplyToId(null)}
         isCode={isCode}
         onToggleCode={() => setIsCode((v) => !v)}
+        onSendFiles={liveState === "connected" ? sendFiles : undefined}
       />
 
       <ReportDialog

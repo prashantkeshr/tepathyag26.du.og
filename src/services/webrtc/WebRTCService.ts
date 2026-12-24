@@ -1,5 +1,6 @@
 import { nextConnectionState, type ConnectionEvent, type ConnectionState } from "@/services/connection/connectionState";
 import { encodeSignal, decodeSignal } from "./signal";
+import { receiveFiles, sendFileOverChannel, type ReceivedFile } from "./fileTransfer";
 
 const ICE_SERVERS: RTCIceServer[] = [
   { urls: "stun:stun.l.google.com:19302" },
@@ -10,7 +11,9 @@ const CONTROL_MARKER = "__telepathy_control__";
 
 type ControlMessage =
   | { marker: typeof CONTROL_MARKER; kind: "sdp"; sdpType: "offer" | "answer"; description: RTCSessionDescriptionInit }
-  | { marker: typeof CONTROL_MARKER; kind: "call-end" };
+  | { marker: typeof CONTROL_MARKER; kind: "call-end" }
+  | { marker: typeof CONTROL_MARKER; kind: "chat"; id: string; text: string; isCode: boolean }
+  | { marker: typeof CONTROL_MARKER; kind: "ack"; id: string };
 
 function isControlMessage(text: string): ControlMessage | null {
   try {
@@ -26,6 +29,29 @@ type MessageHandler = (text: string) => void;
 type StateHandler = (state: ConnectionState) => void;
 type StreamHandler = (stream: MediaStream) => void;
 type VoidHandler = () => void;
+
+export interface ChatPayload {
+  id: string;
+  text: string;
+  isCode: boolean;
+}
+
+/** Holds events that arrive while no view is subscribed. */
+class Inbox<T> {
+  private handlers = new Set<(value: T) => void>();
+  private pending: T[] = [];
+  emit(value: T) {
+    if (this.handlers.size === 0) this.pending.push(value);
+    else this.handlers.forEach((h) => h(value));
+  }
+  on(handler: (value: T) => void) {
+    this.handlers.add(handler);
+    this.pending.splice(0).forEach(handler);
+    return () => {
+      this.handlers.delete(handler);
+    };
+  }
+}
 
 /**
  * A provider-shaped wrapper around one RTCPeerConnection + one data channel
@@ -58,6 +84,11 @@ export class WebRTCService {
    * and subscribing — are queued here rather than dropped. */
   private pendingMessages: string[] = [];
   private negotiating = false;
+  private fileChannel: RTCDataChannel | null = null;
+  private fileQueue: Promise<unknown> = Promise.resolve();
+  readonly chats = new Inbox<ChatPayload>();
+  readonly files = new Inbox<ReceivedFile>();
+  readonly acks = new Inbox<string>();
 
   constructor() {
     this.pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
@@ -137,6 +168,34 @@ export class WebRTCService {
     channel.onopen = () => this.openHandlers.forEach((h) => h());
   }
 
+  private wireFileChannel(channel: RTCDataChannel) {
+    this.fileChannel = channel;
+    receiveFiles(channel, (file) => {
+      this.files.emit(file);
+      this.sendControl({ marker: CONTROL_MARKER, kind: "ack", id: file.id });
+    });
+  }
+
+  /** Returns false when there's no open channel to send on. */
+  sendChat(id: string, text: string, isCode: boolean): boolean {
+    if (this.channel?.readyState !== "open") return false;
+    this.sendControl({ marker: CONTROL_MARKER, kind: "chat", id, text, isCode });
+    return true;
+  }
+
+  /** Files are queued: the protocol carries one transfer at a time. */
+  sendFile(
+    file: { id: string; name: string; mime: string; voice: boolean; blob: Blob },
+    onProgress?: (fraction: number) => void,
+  ): Promise<void> {
+    const task = this.fileQueue.then(() => {
+      if (!this.fileChannel) throw new Error("Not connected");
+      return sendFileOverChannel(this.fileChannel, file, onProgress);
+    });
+    this.fileQueue = task.catch(() => {});
+    return task;
+  }
+
   private sendControl(message: ControlMessage) {
     if (this.channel?.readyState === "open") this.channel.send(JSON.stringify(message));
   }
@@ -147,6 +206,15 @@ export class WebRTCService {
       // call-end back — that would ping-pong the message forever.
       this.cleanupLocalMedia();
       this.callEndHandlers.forEach((h) => h());
+      return;
+    }
+    if (message.kind === "chat") {
+      this.chats.emit({ id: String(message.id), text: String(message.text), isCode: message.isCode === true });
+      this.sendControl({ marker: CONTROL_MARKER, kind: "ack", id: message.id });
+      return;
+    }
+    if (message.kind === "ack") {
+      this.acks.emit(String(message.id));
       return;
     }
     if (message.kind === "sdp") {
@@ -196,6 +264,7 @@ export class WebRTCService {
   async createOffer(): Promise<string> {
     this.setState("peer_found");
     this.wireChannel(this.pc.createDataChannel("telepathy"));
+    this.wireFileChannel(this.pc.createDataChannel("telepathy-files"));
     this.setState("begin_connecting");
     const offer = await this.pc.createOffer();
     await this.pc.setLocalDescription(offer);
@@ -209,7 +278,10 @@ export class WebRTCService {
     const payload = decodeSignal(offerCode);
     if (payload.type !== "offer") throw new Error("That's an answer code — you need the host's offer code instead.");
     this.setState("peer_found");
-    this.pc.ondatachannel = (e) => this.wireChannel(e.channel);
+    this.pc.ondatachannel = (e) => {
+      if (e.channel.label === "telepathy-files") this.wireFileChannel(e.channel);
+      else this.wireChannel(e.channel);
+    };
     this.setState("begin_connecting");
     await this.pc.setRemoteDescription(payload.description);
     const answer = await this.pc.createAnswer();

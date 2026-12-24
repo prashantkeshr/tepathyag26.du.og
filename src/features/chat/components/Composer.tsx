@@ -1,5 +1,6 @@
 import { useRef } from "react";
-import { Send, X, Code2 } from "lucide-react";
+import { Send, X, Code2, Paperclip, Mic, Square, Trash2 } from "lucide-react";
+import { useVoiceRecorder } from "./useVoiceRecorder";
 import { IconButton } from "@/components/ui/IconButton";
 import { Button } from "@/components/ui/Button";
 import type { MessageRecord } from "@/services/storage/db";
@@ -14,6 +15,7 @@ export function Composer({
   onToggleCode,
   disabled,
   disabledReason,
+  onSendFiles,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -24,8 +26,12 @@ export function Composer({
   onToggleCode: () => void;
   disabled?: boolean;
   disabledReason?: string;
+  /** Present only while a peer is connected. */
+  onSendFiles?: (files: File[], voice?: boolean) => void;
 }) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const recorder = useVoiceRecorder((file) => onSendFiles?.([file], true));
 
   const send = () => {
     if (!value.trim()) return;
@@ -47,7 +53,48 @@ export function Composer({
       {disabled && disabledReason && (
         <p className="mb-2 text-xs text-text-tertiary">{disabledReason}</p>
       )}
-      <div className="flex items-end gap-2">
+      {recorder.recording && (
+        <div className="mb-2 flex items-center justify-between text-xs text-danger" role="status">
+          <span>Recording voice message… {recorder.seconds}s</span>
+          <IconButton label="Discard recording" variant="ghost" size="sm" onClick={recorder.cancel}>
+            <Trash2 />
+          </IconButton>
+        </div>
+      )}
+      {recorder.error && <p className="mb-2 text-xs text-danger">{recorder.error}</p>}
+      <div
+        className="flex items-end gap-2"
+        onDragOver={(e) => onSendFiles && e.preventDefault()}
+        onDrop={(e) => {
+          if (!onSendFiles) return;
+          e.preventDefault();
+          onSendFiles(Array.from(e.dataTransfer.files));
+        }}
+      >
+        {onSendFiles && (
+          <>
+            <input
+              ref={fileRef}
+              type="file"
+              multiple
+              hidden
+              onChange={(e) => {
+                onSendFiles(Array.from(e.target.files ?? []));
+                e.target.value = "";
+              }}
+            />
+            <IconButton label="Send photo, video or file" onClick={() => fileRef.current?.click()}>
+              <Paperclip />
+            </IconButton>
+            <IconButton
+              label={recorder.recording ? "Stop and send voice message" : "Record voice message"}
+              variant={recorder.recording ? "danger" : "default"}
+              onClick={recorder.recording ? recorder.stop : recorder.start}
+            >
+              {recorder.recording ? <Square /> : <Mic />}
+            </IconButton>
+          </>
+        )}
         <IconButton
           label={isCode ? "Code block on" : "Send as code block"}
           variant={isCode ? "accent" : "default"}

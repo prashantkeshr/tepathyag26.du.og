@@ -58,6 +58,17 @@ export interface MessageRecord {
   replyToId?: string;
   reactions: string[];
   createdAt: number;
+  /** Delivery state of my own messages; "sent" means handed to the channel. */
+  status?: "sending" | "sent" | "delivered" | "failed";
+  attachment?: Attachment;
+}
+
+export interface Attachment {
+  name: string;
+  mime: string;
+  size: number;
+  voice: boolean;
+  blob: Blob;
 }
 
 export interface ReportRecord {

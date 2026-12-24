@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Copy, Reply, Trash2, Smile, Check } from "lucide-react";
+import { Copy, Reply, Trash2, Smile, Check, CheckCheck, Clock, AlertCircle } from "lucide-react";
+import { AttachmentView } from "./AttachmentView";
 import { cn } from "@/utils/cn";
 import { linkify } from "@/utils/linkify";
 import { IconButton } from "@/components/ui/IconButton";
@@ -17,8 +18,10 @@ export function MessageBubble({
   onReply,
   onDelete,
   onReact,
+  progress,
 }: {
   message: MessageRecord;
+  progress?: number;
   replyToMessage?: MessageRecord;
   onReply: (id: string) => void;
   onDelete: (id: string) => void;
@@ -57,7 +60,9 @@ export function MessageBubble({
               message.isCode && "font-mono text-[13px]",
             )}
           >
-            {message.isCode ? (
+            {message.attachment ? (
+              <AttachmentView attachment={message.attachment} />
+            ) : message.isCode ? (
               <pre className="whitespace-pre-wrap break-words">{message.text}</pre>
             ) : (
               <span className="whitespace-pre-wrap break-words">{linkify(message.text)}</span>
@@ -104,9 +109,25 @@ export function MessageBubble({
           </div>
         )}
 
-        <span className="px-1 text-[11px] text-text-tertiary">{formatTime(message.createdAt)}</span>
+        <span className="flex items-center gap-1 px-1 text-[11px] text-text-tertiary">
+          {formatTime(message.createdAt)}
+          {isMe && <DeliveryStatus status={message.status} progress={progress} />}
+        </span>
       </div>
     </div>
+  );
+}
+
+function DeliveryStatus({ status, progress }: { status: MessageRecord["status"]; progress?: number }) {
+  if (!status) return null;
+  const label = { sending: "Sending", sent: "Sent", delivered: "Delivered", failed: "Not sent" }[status];
+  const Icon = { sending: Clock, sent: Check, delivered: CheckCheck, failed: AlertCircle }[status];
+  return (
+    <span className={cn("flex items-center gap-1", status === "failed" && "text-danger")} title={label}>
+      <Icon className={cn("size-3.5", status === "delivered" && "text-accent")} aria-label={label} />
+      {status === "sending" && progress !== undefined && `${Math.round(progress * 100)}%`}
+      {status === "failed" && label}
+    </span>
   );
 }
 
