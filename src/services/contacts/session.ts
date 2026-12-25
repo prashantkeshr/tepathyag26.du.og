@@ -35,6 +35,29 @@ async function addIncoming(record: Incoming) {
   if (added) raiseAlert({ conversationId: record.conversationId, text: record.text });
 }
 
+/** Finds a message by the id its author gave it. */
+const byAuthorId = (conversationId: string, id: string, author: "me" | "peer") =>
+  db.messages
+    .where("conversationId")
+    .equals(conversationId)
+    .filter((m) => m.sender === author && (author === "me" ? m.id : m.remoteId) === id);
+
+/** Sends reactions and deletions the other side hasn't had yet. */
+export async function flushChanges(conversationId: string, service: WebRTCService) {
+  const changed = await db.messages
+    .where("conversationId")
+    .equals(conversationId)
+    .filter((m) => m.sync === true)
+    .toArray();
+  for (const m of changed) {
+    const mine = m.sender === "me";
+    const target = mine ? m.id : m.remoteId;
+    const sent = !target || (m.deleted ? service.sendRemoval(target) : service.sendReaction(target, mine, m.reactions[0] ?? ""));
+    if (!sent) return;
+    await db.messages.update(m.id, { sync: false });
+  }
+}
+
 export async function flushOutbox(conversationId: string, service: WebRTCService) {
   const pending = await db.messages
     .where("conversationId")
@@ -91,6 +114,22 @@ export async function bindSession(conversationId: string, service: WebRTCService
   service.acks.on((id) => {
     db.messages.update(id, { status: "delivered" });
   });
+  service.reactions.on(({ target, mine, emoji }) => {
+    // "Mine" is from their side: a message they wrote is the peer's here.
+    byAuthorId(conversationId, target, mine ? "peer" : "me").modify((m) => {
+      m.peerReaction = emoji || undefined;
+    });
+  });
+  service.removals.on((target) => {
+    // Only ever their own messages.
+    byAuthorId(conversationId, target, "peer").modify((m) => {
+      m.deleted = true;
+      m.text = "This message was deleted";
+      m.reactions = [];
+      delete m.attachment;
+      delete m.peerReaction;
+    });
+  });
   attachCalls(conversationId, service);
 
   if (profile) {
@@ -99,4 +138,5 @@ export async function bindSession(conversationId: string, service: WebRTCService
     );
   }
   await flushOutbox(conversationId, service);
+  await flushChanges(conversationId, service);
 }

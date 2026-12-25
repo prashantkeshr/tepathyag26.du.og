@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useNavigate } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
 import { QrCode as QrIcon, ScanLine, Keyboard, Copy, Share2, Check } from "lucide-react";
@@ -8,12 +8,13 @@ import { Spinner } from "@/components/ui/Spinner";
 import { useToast } from "@/components/ui/Toast";
 import { cn } from "@/utils/cn";
 import { db } from "@/services/storage/db";
-import { formatCode, generateCode } from "@/services/signaling/crypto";
+import { formatCode } from "@/services/signaling/crypto";
 import { pair } from "@/services/contacts/contacts";
 import type { LinkPhase } from "@/services/contacts/link";
 import { QrCode } from "./QrCode";
 import { QrScanner } from "./QrScanner";
 import { inviteLink, readInvite } from "./invite";
+import { closeInvite, getInvite, openInvite, subscribeInvite } from "./openInvite";
 
 export type ConnectMode = "show" | "scan" | "enter";
 
@@ -23,20 +24,9 @@ const modes = [
   { id: "enter", label: "Enter code", icon: Keyboard },
 ] as const;
 
-/** Runs pairing for as long as it is on screen, and shows how far it has got. */
-function Pairing({ code, role }: { code: string; role: "host" | "guest" }) {
-  const navigate = useNavigate();
-  const [phase, setPhase] = useState<LinkPhase>("reaching");
+/** How far pairing has got. */
+function Progress({ phase, role }: { phase: LinkPhase; role: "host" | "guest" }) {
   const [slow, setSlow] = useState(false);
-
-  useEffect(() => {
-    const cancel = pair(code, role, (id) => navigate(`/chats/${id}`), setPhase);
-    cancel.catch(() => setSlow(true));
-    return () => {
-      cancel.then((stop) => stop()).catch(() => {});
-    };
-  }, [code, role, navigate]);
-
   useEffect(() => {
     const timer = setTimeout(() => setSlow(true), role === "guest" || phase === "found" ? 20000 : 90000);
     return () => {
@@ -68,6 +58,71 @@ function Pairing({ code, role }: { code: string; role: "host" | "guest" }) {
           direct connections; you can add a relay server in Settings.
         </p>
       )}
+    </div>
+  );
+}
+
+/** Joining someone else's code, for as long as this is on screen. */
+function Joining({ code }: { code: string }) {
+  const navigate = useNavigate();
+  const [phase, setPhase] = useState<LinkPhase>("reaching");
+  useEffect(() => {
+    const cancel = pair(code, "guest", (id) => navigate(`/chats/${id}`), setPhase);
+    return () => {
+      cancel.then((stop) => stop()).catch(() => {});
+    };
+  }, [code, navigate]);
+  return <Progress phase={phase} role="guest" />;
+}
+
+/** Your own code. It keeps waiting after you leave this screen. */
+function MyCode() {
+  const navigate = useNavigate();
+  const { show } = useToast();
+  const invite = useSyncExternalStore(subscribeInvite, getInvite);
+  useEffect(() => {
+    openInvite();
+  }, []);
+  useEffect(() => {
+    if (!invite?.paired) return;
+    navigate(`/chats/${invite.paired}`);
+    closeInvite();
+  }, [invite?.paired, navigate]);
+
+  if (!invite) {
+    return (
+      <div className="space-y-3 py-6 text-center">
+        <p className="text-sm text-text-secondary">That code has expired.</p>
+        <Button size="sm" onClick={() => openInvite()}>
+          New code
+        </Button>
+      </div>
+    );
+  }
+  const link = inviteLink(invite.code);
+  const copy = () =>
+    navigator.clipboard.writeText(link).then(
+      () => show("Invite link copied", "success"),
+      () => show("Couldn't copy. Share the code instead.", "warning"),
+    );
+
+  return (
+    <div className="space-y-4 text-center">
+      <QrCode value={link} />
+      <p className="text-[13px] text-text-secondary">They scan this with any camera, or type the code:</p>
+      <p className="font-mono text-3xl tracking-widest text-text-primary">{formatCode(invite.code)}</p>
+      <div className="flex justify-center gap-2">
+        <Button size="sm" variant="outline" iconLeft={<Copy />} onClick={copy}>
+          Copy link
+        </Button>
+        {"share" in navigator && (
+          <Button size="sm" variant="outline" iconLeft={<Share2 />} onClick={() => navigator.share({ title: "Chat with me on Telepathy", url: link }).catch(() => {})}>
+            Share
+          </Button>
+        )}
+      </div>
+      <Progress phase={invite.phase} role="host" />
+      <p className="text-xs text-text-tertiary">The code stays active for 30 minutes while Telepathy is open.</p>
     </div>
   );
 }
@@ -115,15 +170,12 @@ function NameFirst() {
 }
 
 export function ConnectPanel({ initialMode = "show", invite }: { initialMode?: ConnectMode; invite?: string }) {
-  const { show } = useToast();
   const hasProfile = useLiveQuery(async () => (await db.profile.get("local")) !== undefined, []);
   const [mode, setMode] = useState<ConnectMode>(invite ? "enter" : initialMode);
-  const [myCode] = useState(generateCode);
   const [input, setInput] = useState(invite ? formatCode(invite) : "");
   // An opened link waits for a tap: merely following it shouldn't connect you.
   const [joining, setJoining] = useState<string | null>(null);
   const parsed = readInvite(input);
-  const link = inviteLink(myCode);
 
   if (hasProfile === undefined) return null;
   if (!hasProfile) {
@@ -133,12 +185,6 @@ export function ConnectPanel({ initialMode = "show", invite }: { initialMode?: C
       </Card>
     );
   }
-
-  const copy = () =>
-    navigator.clipboard.writeText(link).then(
-      () => show("Invite link copied", "success"),
-      () => show("Couldn't copy. Share the code instead.", "warning"),
-    );
 
   return (
     <Card className="space-y-4 p-5">
@@ -166,7 +212,7 @@ export function ConnectPanel({ initialMode = "show", invite }: { initialMode?: C
       {joining ? (
         <div className="space-y-4">
           <p className="text-center font-mono text-2xl tracking-widest text-text-primary">{formatCode(joining)}</p>
-          <Pairing code={joining} role="guest" />
+          <Joining code={joining} />
           <div className="flex justify-center">
             <Button variant="ghost" size="sm" onClick={() => setJoining(null)}>
               Cancel
@@ -174,22 +220,7 @@ export function ConnectPanel({ initialMode = "show", invite }: { initialMode?: C
           </div>
         </div>
       ) : mode === "show" ? (
-        <div className="space-y-4 text-center">
-          <QrCode value={link} />
-          <p className="text-[13px] text-text-secondary">They scan this with any camera, or type the code:</p>
-          <p className="font-mono text-3xl tracking-widest text-text-primary">{formatCode(myCode)}</p>
-          <div className="flex justify-center gap-2">
-            <Button size="sm" variant="outline" iconLeft={<Copy />} onClick={copy}>
-              Copy link
-            </Button>
-            {"share" in navigator && (
-              <Button size="sm" variant="outline" iconLeft={<Share2 />} onClick={() => navigator.share({ title: "Chat with me on Telepathy", url: link }).catch(() => {})}>
-                Share
-              </Button>
-            )}
-          </div>
-          <Pairing code={myCode} role="host" />
-        </div>
+        <MyCode />
       ) : mode === "scan" ? (
         <QrScanner onCode={setJoining} />
       ) : (

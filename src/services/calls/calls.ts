@@ -18,6 +18,9 @@ export interface Call {
   remote: MediaStream | null;
   micOn: boolean;
   cameraOn: boolean;
+  /** Set while the screen is being sent in place of the camera. */
+  screen?: MediaStream | null;
+  speakerId?: string;
   /** When both sides' media was flowing. */
   startedAt?: number;
 }
@@ -67,6 +70,7 @@ function finish(notice?: string, declined = false) {
   logCall(call, declined);
   clearTimeout(timer);
   call.local?.getTracks().forEach((t) => t.stop());
+  call.screen?.getTracks().forEach((t) => t.stop());
   const { conversationId } = call;
   service = null;
   mediaAdded = false;
@@ -129,21 +133,57 @@ export function declineCall() {
   finish(undefined, true);
 }
 
-/** Switches between front and back cameras, where there is more than one. */
-export async function flipCamera() {
-  const current = call?.local?.getVideoTracks()[0];
-  if (!current || !call?.local) return;
-  const facing = current.getSettings().facingMode === "environment" ? "user" : "environment";
-  const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing } }).catch(() => null);
-  const next = stream?.getVideoTracks()[0];
+/** Swaps the microphone or camera in use, keeping mute and camera-off as they were. */
+async function swapInput(kind: "audio" | "video", constraints: MediaTrackConstraints) {
+  const current = call?.local?.getTracks().find((t) => t.kind === kind);
+  if (!current) return;
+  const request = () => navigator.mediaDevices.getUserMedia({ [kind]: constraints }).catch(() => null);
+  let stream = await request();
+  if (!stream) {
+    // Some phones won't open a second camera until the first is released.
+    current.stop();
+    stream = (await request()) ?? (await navigator.mediaDevices.getUserMedia({ [kind]: true }).catch(() => null));
+  }
+  const next = stream?.getTracks()[0];
   if (!next) return;
   if (!call?.local) return next.stop();
-  next.enabled = call.cameraOn;
-  await service?.replaceVideoTrack(next);
+  next.enabled = kind === "audio" ? call.micOn : call.cameraOn;
+  if (!(kind === "video" && call.screen)) await service?.replaceTrack(next);
   call.local.removeTrack(current);
   current.stop();
   call.local.addTrack(next);
   update({ local: new MediaStream(call.local.getTracks()) });
+}
+
+export const switchDevice = (kind: "audio" | "video", deviceId: string) => swapInput(kind, { deviceId: { exact: deviceId } });
+
+/** Switches between front and back cameras, where there is more than one. */
+export function flipCamera() {
+  const facing = call?.local?.getVideoTracks()[0]?.getSettings().facingMode === "environment" ? "user" : "environment";
+  return swapInput("video", { facingMode: facing });
+}
+
+export const setSpeaker = (speakerId: string) => update({ speakerId });
+
+function stopScreenShare() {
+  if (!call?.screen) return;
+  call.screen.getTracks().forEach((t) => t.stop());
+  const camera = call.local?.getVideoTracks()[0];
+  if (camera) service?.replaceTrack(camera);
+  update({ screen: null });
+}
+
+export async function toggleScreenShare() {
+  if (!call || call.kind !== "video" || call.status !== "active") return;
+  if (call.screen) return stopScreenShare();
+  const screen = await navigator.mediaDevices.getDisplayMedia({ video: true }).catch(() => null);
+  const track = screen?.getVideoTracks()[0];
+  if (!screen || !track) return;
+  if (!call) return track.stop();
+  await service?.replaceTrack(track);
+  // The browser has its own "stop sharing" button.
+  track.onended = stopScreenShare;
+  update({ screen });
 }
 
 export function toggleTrack(kind: "audio" | "video") {

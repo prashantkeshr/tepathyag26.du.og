@@ -4,7 +4,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { Button } from "@/components/ui/Button";
 import { db } from "@/services/storage/db";
 import { safetyCode } from "@/services/contacts/certificate";
-import { trustNewIdentity } from "@/services/contacts/contacts";
+import { reconnectContacts, trustNewIdentity } from "@/services/contacts/contacts";
 
 const HINT_AFTER_MS = 15000;
 
@@ -18,6 +18,12 @@ export function ContactStatus({ conversationId, connected }: { conversationId: s
   }, [contact?.fingerprint]);
 
   const [waitingLong, setWaitingLong] = useState(false);
+  const [retrying, setRetrying] = useState(false);
+  useEffect(() => {
+    if (!retrying) return;
+    const timer = setTimeout(() => setRetrying(false), 8000);
+    return () => clearTimeout(timer);
+  }, [retrying]);
   useEffect(() => {
     if (connected) return;
     const timer = setTimeout(() => setWaitingLong(true), HINT_AFTER_MS);
@@ -54,7 +60,17 @@ export function ContactStatus({ conversationId, connected }: { conversationId: s
 
   return (
     <div className="border-b border-border px-4 py-2 text-center text-[12px] text-text-secondary">
-      Not connected. Messages will send when you're both online.
+      Not connected. Messages will send when you're both online.{" "}
+      <button
+        className="font-semibold text-accent underline disabled:no-underline disabled:opacity-60"
+        disabled={retrying}
+        onClick={() => {
+          setRetrying(true);
+          reconnectContacts(true);
+        }}
+      >
+        {retrying ? "Trying…" : "Reconnect now"}
+      </button>
       {waitingLong && (
         <p>
           If you both have Telepathy open, the network may be blocking a direct connection.{" "}

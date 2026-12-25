@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { NavLink } from "react-router-dom";
-import { Menu, Search } from "lucide-react";
+import { Menu, QrCode, Search } from "lucide-react";
 import { Logo } from "@/components/ui/Logo";
 import { IconButton } from "@/components/ui/IconButton";
+import { ContactsMenu } from "@/layouts/ContactsMenu";
 import { UnreadBadge } from "@/layouts/UnreadBadge";
 import { bottomNavItems } from "@/layouts/nav-items";
 import { MoreSheet } from "@/layouts/MoreSheet";
@@ -13,6 +14,10 @@ export function MobileTopBar({ onOpenCommandPalette }: { onOpenCommandPalette: (
     <header className="flex h-14 items-center justify-between border-b border-border bg-bg-elevated px-4 lg:hidden">
       <Logo size={26} />
       <div className="flex items-center gap-1">
+        <ContactsMenu className="flex items-center gap-1.5 rounded-full bg-accent px-3 py-1.5 text-xs font-semibold text-text-on-accent">
+          <QrCode className="size-4" />
+          Connect
+        </ContactsMenu>
         <IconButton label="Search" variant="ghost" onClick={onOpenCommandPalette}>
           <Search />
         </IconButton>

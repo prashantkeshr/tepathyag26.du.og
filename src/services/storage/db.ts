@@ -56,7 +56,13 @@ export interface MessageRecord {
   text: string;
   isCode?: boolean;
   replyToId?: string;
+  /** Mine (at most one). */
   reactions: string[];
+  peerReaction?: string;
+  /** Deleted for everyone; only a placeholder is left. */
+  deleted?: boolean;
+  /** A reaction or deletion still has to reach them. */
+  sync?: boolean;
   createdAt: number;
   /** Delivery state of my own messages; "sent" means handed to the channel. */
   status?: "queued" | "sending" | "sent" | "delivered" | "failed";

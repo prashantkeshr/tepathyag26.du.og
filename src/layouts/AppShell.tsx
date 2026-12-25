@@ -3,7 +3,7 @@ import { Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "@/services/storage/db";
 import { readInvite } from "@/features/connect/invite";
-import { syncContacts } from "@/services/contacts/contacts";
+import { reconnectContacts, syncContacts } from "@/services/contacts/contacts";
 import { LiveLayer } from "@/layouts/LiveLayer";
 import { Sidebar } from "@/layouts/Sidebar";
 import { MobileTopBar, BottomNav } from "@/layouts/MobileChrome";
@@ -38,7 +38,17 @@ export function AppShell() {
   );
 
   useEffect(() => {
-    if (profileCheck.exists) syncContacts();
+    if (!profileCheck.exists) return;
+    syncContacts();
+    const wake = () => !document.hidden && navigator.onLine && reconnectContacts();
+    window.addEventListener("online", wake);
+    window.addEventListener("pageshow", wake);
+    document.addEventListener("visibilitychange", wake);
+    return () => {
+      window.removeEventListener("online", wake);
+      window.removeEventListener("pageshow", wake);
+      document.removeEventListener("visibilitychange", wake);
+    };
   }, [profileCheck.exists]);
 
   useEffect(() => {

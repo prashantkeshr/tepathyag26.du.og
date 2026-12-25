@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
-import { Send, X, Code2, Paperclip, Mic, Trash2, Camera, Smile, Image, FileText } from "lucide-react";
+import { Send, X, Code2, Paperclip, Mic, Trash2, Camera, Smile, Image, FileText, QrCode } from "lucide-react";
+import { useDismiss } from "@/hooks/useDismiss";
 import { useVoiceRecorder } from "./useVoiceRecorder";
 import { cn } from "@/utils/cn";
 import { duration } from "@/utils/chatTime";
@@ -21,6 +22,7 @@ export function Composer({
   disabled,
   disabledReason,
   onSendFiles,
+  onShareInvite,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -33,12 +35,14 @@ export function Composer({
   disabledReason?: string;
   /** Present only while media can be sent or queued. */
   onSendFiles?: (files: File[], voice?: boolean) => void;
+  onShareInvite?: () => void;
 }) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const mediaRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
   const docRef = useRef<HTMLInputElement>(null);
   const [panel, setPanel] = useState<"emoji" | "attach" | null>(null);
+  const root = useDismiss<HTMLDivElement>(panel !== null, () => setPanel(null));
   const recorder = useVoiceRecorder((file) => onSendFiles?.([file], true));
   const showMic = !!onSendFiles && !value.trim() && !recorder.recording;
 
@@ -82,9 +86,7 @@ export function Composer({
   );
 
   return (
-    <div
-      className="relative bg-bg-elevated px-2 py-2 sm:px-3"
-    >
+    <div ref={root} className="relative bg-bg-elevated px-2 py-2 sm:px-3">
       {replyTo && (
         <div className="mb-2 flex items-center justify-between rounded-lg border-l-4 border-accent bg-surface-2 px-3 py-1.5">
           <p className="truncate text-xs text-text-secondary">
@@ -112,6 +114,7 @@ export function Composer({
           {onSendFiles && attachItem("Photos & videos", Image, () => mediaRef.current?.click())}
           {onSendFiles && attachItem("Camera", Camera, () => cameraRef.current?.click())}
           {onSendFiles && attachItem("Document", FileText, () => docRef.current?.click())}
+          {onShareInvite && attachItem("Send an invite (QR)", QrCode, onShareInvite)}
           {attachItem(isCode ? "Plain message" : "Code block", Code2, onToggleCode)}
         </div>
       )}

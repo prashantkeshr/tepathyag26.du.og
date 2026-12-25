@@ -5,7 +5,7 @@ import { useToast } from "@/components/ui/Toast";
 import { CallPanel, IncomingCallScreen } from "@/features/chat/components/CallPanel";
 import { db } from "@/services/storage/db";
 import { onAlert, type Alert } from "@/services/alerts/alerts";
-import { acceptCall, declineCall, endCall, flipCamera, getCall, subscribeCall, toggleTrack } from "@/services/calls/calls";
+import { acceptCall, declineCall, endCall, getCall, subscribeCall } from "@/services/calls/calls";
 
 /** The call screen and message pop-ups, shown above whatever page is open. */
 export function LiveLayer() {
@@ -66,21 +66,7 @@ export function LiveLayer() {
 
       {call && !(call.direction === "in" && call.status === "ringing") && (
         <div className="fixed inset-0 z-50 flex flex-col bg-black">
-          <CallPanel
-            kind={call.kind}
-            peerNickname={peer?.peerNickname ?? "Someone"}
-            peerAvatar={peer?.peerAvatarDataUrl}
-            status={call.status}
-            startedAt={call.startedAt}
-            onFlipCamera={flipCamera}
-            localStream={call.local}
-            remoteStream={call.remote}
-            micEnabled={call.micOn}
-            cameraEnabled={call.cameraOn}
-            onToggleMic={() => toggleTrack("audio")}
-            onToggleCamera={() => toggleTrack("video")}
-            onEndCall={() => endCall()}
-          />
+          <CallPanel call={call} peerNickname={peer?.peerNickname ?? "Someone"} peerAvatar={peer?.peerAvatarDataUrl} onEndCall={() => endCall()} />
         </div>
       )}
     </>

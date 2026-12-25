@@ -1,15 +1,28 @@
 import { useEffect, useRef, useState } from "react";
-import { Mic, MicOff, Video, VideoOff, PhoneOff, Phone, SwitchCamera } from "lucide-react";
+import { Mic, MicOff, Video, VideoOff, PhoneOff, Phone, SwitchCamera, MonitorUp, MonitorOff, Settings2, Maximize2, Minimize2 } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
+import { useDismiss } from "@/hooks/useDismiss";
 import { cn } from "@/utils/cn";
 import { duration } from "@/utils/chatTime";
+import { flipCamera, setSpeaker, switchDevice, toggleScreenShare, toggleTrack, type Call } from "@/services/calls/calls";
 
-function VideoEl({ stream, muted, mirror, className }: { stream: MediaStream; muted?: boolean; mirror?: boolean; className?: string }) {
+const canShareScreen = typeof navigator !== "undefined" && !!navigator.mediaDevices?.getDisplayMedia;
+const canPickSpeaker = typeof HTMLMediaElement !== "undefined" && "setSinkId" in HTMLMediaElement.prototype;
+
+function VideoEl({ stream, muted, mirror, className, sinkId, onShape }: { stream: MediaStream; muted?: boolean; mirror?: boolean; className?: string; sinkId?: string; onShape?: (ratio: number) => void }) {
   const ref = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     if (ref.current) ref.current.srcObject = stream;
   }, [stream]);
-  return <video ref={ref} autoPlay playsInline muted={muted} className={className} style={mirror ? { transform: "scaleX(-1)" } : undefined} />;
+  useEffect(() => {
+    if (sinkId !== undefined && canPickSpeaker) ref.current?.setSinkId(sinkId).catch(() => {});
+  }, [sinkId]);
+  // Fires again when a phone is turned or a screen share starts.
+  const measure = (e: React.SyntheticEvent<HTMLVideoElement>) => {
+    const { videoWidth, videoHeight } = e.currentTarget;
+    if (videoWidth && videoHeight) onShape?.(videoWidth / videoHeight);
+  };
+  return <video ref={ref} autoPlay playsInline muted={muted} onLoadedMetadata={measure} onResize={measure} className={className} style={mirror ? { transform: "scaleX(-1)" } : undefined} />;
 }
 
 function Round({ label, onClick, tone, children }: { label: string; onClick: () => void; tone?: "off" | "end" | "accept"; children: React.ReactNode }) {
@@ -19,8 +32,8 @@ function Round({ label, onClick, tone, children }: { label: string; onClick: () 
       title={label}
       onClick={onClick}
       className={cn(
-        "flex size-14 items-center justify-center rounded-full text-white [&>svg]:size-6",
-        tone === "end" ? "bg-red-600" : tone === "accept" ? "bg-green-600" : tone === "off" ? "bg-white text-black" : "bg-white/15",
+        "flex size-11 shrink-0 items-center justify-center rounded-full text-white sm:size-14 [&>svg]:size-6",
+        tone === "end" ? "bg-red-600" : tone === "accept" ? "bg-green-600" : tone === "off" ? "bg-white text-black" : "bg-black/45 ring-1 ring-white/25",
       )}
     >
       {children}
@@ -28,73 +41,124 @@ function Round({ label, onClick, tone, children }: { label: string; onClick: () 
   );
 }
 
-export function CallPanel({
-  kind,
-  peerNickname,
-  peerAvatar,
-  startedAt,
-  status,
-  localStream,
-  remoteStream,
-  micEnabled,
-  cameraEnabled,
-  onToggleMic,
-  onToggleCamera,
-  onFlipCamera,
-  onEndCall,
-}: {
-  kind: "video" | "audio";
-  peerNickname: string;
-  peerAvatar?: string;
-  startedAt?: number;
-  status: "ringing" | "connecting" | "active";
-  localStream: MediaStream | null;
-  remoteStream: MediaStream | null;
-  micEnabled: boolean;
-  cameraEnabled: boolean;
-  onToggleMic: () => void;
-  onToggleCamera: () => void;
-  onFlipCamera: () => void;
-  onEndCall: () => void;
-}) {
+function Devices({ call, onClose }: { call: Call; onClose: () => void }) {
+  const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
+  const ref = useDismiss<HTMLDivElement>(true, onClose);
+  useEffect(() => {
+    const load = () => navigator.mediaDevices.enumerateDevices().then(setDevices, () => {});
+    load();
+    navigator.mediaDevices.addEventListener("devicechange", load);
+    return () => navigator.mediaDevices.removeEventListener("devicechange", load);
+  }, []);
+
+  const current = (kind: "audio" | "video") => call.local?.getTracks().find((t) => t.kind === kind)?.getSettings().deviceId ?? "";
+  const picker = (label: string, kind: MediaDeviceKind, value: string, onPick: (id: string) => void) => {
+    const list = devices.filter((d) => d.kind === kind && d.deviceId);
+    if (!list.length) return null;
+    return (
+      <label className="block text-xs text-white/70">
+        {label}
+        <select value={value} onChange={(e) => onPick(e.target.value)} className="mt-1 w-full rounded-lg bg-neutral-800 px-2 py-2 text-sm text-white">
+          {list.map((d, i) => (
+            <option key={d.deviceId} value={d.deviceId}>
+              {d.label || `${label} ${i + 1}`}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  };
+
+  return (
+    <div ref={ref} role="dialog" aria-label="Devices" className="absolute bottom-24 left-1/2 z-10 w-72 max-w-[90%] -translate-x-1/2 space-y-3 rounded-2xl border border-white/15 bg-neutral-900 p-4 shadow-2xl">
+      {!devices.some((d) => d.deviceId) && <p className="text-xs text-white/60">No devices to choose from.</p>}
+      {picker("Microphone", "audioinput", current("audio"), (id) => switchDevice("audio", id))}
+      {call.kind === "video" && picker("Camera", "videoinput", current("video"), (id) => switchDevice("video", id))}
+      {canPickSpeaker ? (
+        picker("Speaker", "audiooutput", call.speakerId ?? "default", setSpeaker)
+      ) : (
+        <p className="text-xs text-white/60">This browser can't switch speakers. Use your device's sound controls.</p>
+      )}
+    </div>
+  );
+}
+
+export function CallPanel({ call, peerNickname, peerAvatar, onEndCall }: { call: Call; peerNickname: string; peerAvatar?: string; onEndCall: () => void }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
+  const [devicesOpen, setDevicesOpen] = useState(false);
+  const [fill, setFill] = useState(false);
+  const [localShape, setLocalShape] = useState(3 / 4);
 
-  const showRemoteVideo = kind === "video" && !!remoteStream?.getVideoTracks().length;
+  const { kind, status, startedAt, local, remote, screen, micOn, cameraOn } = call;
+  const showRemoteVideo = kind === "video" && !!remote?.getVideoTracks().length;
   const label = status === "active" && startedAt ? duration((now - startedAt) / 1000) : status === "ringing" ? "Calling…" : "Connecting…";
 
-  return (
-    <div className="relative flex-1 overflow-hidden bg-neutral-950 text-white">
-      {remoteStream && <VideoEl stream={remoteStream} className={showRemoteVideo ? "size-full object-cover" : "hidden"} />}
+  // Over video, the controls get out of the way until the screen is touched.
+  const [shown, setShown] = useState(true);
+  const [activity, setActivity] = useState(0);
+  useEffect(() => {
+    const timer = setTimeout(() => setShown(false), 4000);
+    return () => clearTimeout(timer);
+  }, [activity]);
+  const wake = () => {
+    setShown(true);
+    setActivity((a) => a + 1);
+  };
+  const hidden = showRemoteVideo && !shown && !devicesOpen;
+  const chrome = cn("transition-opacity duration-300", hidden && "pointer-events-none opacity-0 has-[:focus-visible]:opacity-100");
 
-      <div className={cn("absolute inset-x-0 flex flex-col items-center gap-2 px-4 text-center", showRemoteVideo ? "top-5 drop-shadow-lg" : "top-[18%]")}>
+  return (
+    <div className="relative flex-1 overflow-hidden bg-neutral-950 text-white" onPointerMove={wake} onPointerDown={wake} onKeyDown={wake}>
+      {/* "Contain" shows the whole picture whatever shape the other device sends. */}
+      {remote && <VideoEl stream={remote} sinkId={call.speakerId} className={showRemoteVideo ? cn("size-full", fill ? "object-cover" : "object-contain") : "hidden"} />}
+
+      <div className={cn("absolute inset-x-0 flex flex-col items-center gap-2 px-4 text-center", showRemoteVideo ? "top-5 drop-shadow-lg" : "top-[18%]", chrome)}>
         {!showRemoteVideo && <Avatar name={peerNickname} src={peerAvatar} size="xl" className="!size-32 !text-3xl" />}
         <p className="mt-2 text-xl font-semibold">{peerNickname}</p>
-        <p className="text-sm text-white/70">{label}</p>
+        <p className="text-sm text-white/70">{screen ? `${label} · sharing your screen` : label}</p>
       </div>
 
-      {kind === "video" && localStream && cameraEnabled && (
-        <div className="absolute bottom-28 right-4 h-44 w-28 overflow-hidden rounded-2xl border border-white/20 shadow-lg sm:w-32">
-          <VideoEl stream={localStream} muted mirror className="size-full object-cover" />
+      {kind === "video" && local && (screen || cameraOn) && (
+        <div
+          className={cn("absolute right-3 h-36 max-w-[45%] overflow-hidden rounded-2xl border border-white/20 bg-black shadow-lg transition-all sm:h-44", hidden ? "bottom-4" : "bottom-24")}
+          style={{ aspectRatio: localShape }}
+        >
+          <VideoEl stream={screen ?? local} muted mirror={!screen} onShape={setLocalShape} className="size-full object-contain" />
         </div>
       )}
 
-      <div className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-4 pb-[calc(20px+env(safe-area-inset-bottom))] pt-4">
+      {devicesOpen && <Devices call={call} onClose={() => setDevicesOpen(false)} />}
+
+      <div className={cn("absolute inset-x-0 bottom-0 flex flex-wrap items-center justify-center gap-1.5 px-2 pb-[calc(20px+env(safe-area-inset-bottom))] pt-4 sm:gap-4", chrome)}>
         {kind === "video" && (
           <>
-            <Round label="Switch camera" onClick={onFlipCamera}>
+            <Round label="Switch camera" onClick={flipCamera}>
               <SwitchCamera />
             </Round>
-            <Round label={cameraEnabled ? "Turn off camera" : "Turn on camera"} tone={cameraEnabled ? undefined : "off"} onClick={onToggleCamera}>
-              {cameraEnabled ? <Video /> : <VideoOff />}
+            <Round label={cameraOn ? "Turn off camera" : "Turn on camera"} tone={cameraOn ? undefined : "off"} onClick={() => toggleTrack("video")}>
+              {cameraOn ? <Video /> : <VideoOff />}
             </Round>
           </>
         )}
-        <Round label={micEnabled ? "Mute microphone" : "Unmute microphone"} tone={micEnabled ? undefined : "off"} onClick={onToggleMic}>
-          {micEnabled ? <Mic /> : <MicOff />}
+        {kind === "video" && canShareScreen && status === "active" && (
+          <Round label={screen ? "Stop sharing screen" : "Share screen"} tone={screen ? "off" : undefined} onClick={toggleScreenShare}>
+            {screen ? <MonitorOff /> : <MonitorUp />}
+          </Round>
+        )}
+        {showRemoteVideo && (
+          <Round label={fill ? "Show whole picture" : "Fill the screen"} onClick={() => setFill((f) => !f)}>
+            {fill ? <Minimize2 /> : <Maximize2 />}
+          </Round>
+        )}
+        <Round label="Devices and speaker" onClick={() => setDevicesOpen((v) => !v)}>
+          <Settings2 />
+        </Round>
+        <Round label={micOn ? "Mute microphone" : "Unmute microphone"} tone={micOn ? undefined : "off"} onClick={() => toggleTrack("audio")}>
+          {micOn ? <Mic /> : <MicOff />}
         </Round>
         <Round label="End call" tone="end" onClick={onEndCall}>
           <PhoneOff />

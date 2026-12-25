@@ -18,12 +18,21 @@ export function registerConnection(conversationId: string, service: WebRTCServic
   const previous = registry.get(conversationId);
   if (previous && previous !== service) previous.close();
   registry.set(conversationId, service);
+  if (previous !== service) service.onStateChange(changed);
   changed();
 }
 
 export function getConnection(conversationId: string): WebRTCService | undefined {
   return registry.get(conversationId);
 }
+
+/** Comma-separated, so React can tell cheaply whether it changed. */
+export const onlineIds = () =>
+  [...registry]
+    .filter(([, s]) => s.state === "connected")
+    .map(([id]) => id)
+    .sort()
+    .join(",");
 
 export function removeConnection(conversationId: string) {
   const service = registry.get(conversationId);

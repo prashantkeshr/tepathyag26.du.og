@@ -1,4 +1,9 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { QrCode } from "@/features/connect/QrCode";
+import { inviteLink, readInvite } from "@/features/connect/invite";
+import { formatCode } from "@/services/signaling/crypto";
+import { useDismiss } from "@/hooks/useDismiss";
 import { Check, CheckCheck, Clock, AlertCircle, ChevronDown, Phone, Video } from "lucide-react";
 import { AttachmentView } from "./AttachmentView";
 import { cn } from "@/utils/cn";
@@ -13,6 +18,7 @@ export function MessageBubble({
   replyToMessage,
   onReply,
   onDelete,
+  onDeleteForAll,
   onReact,
   progress,
   first = true,
@@ -23,6 +29,8 @@ export function MessageBubble({
   onReply: (id: string) => void;
   onDelete: (id: string) => void;
   onReact: (id: string, emoji: string) => void;
+  /** Absent where there is nobody to delete it for. */
+  onDeleteForAll?: (id: string) => void;
   /** First of a run from the same person: gets the pointed corner. */
   first?: boolean;
 }) {
@@ -33,10 +41,13 @@ export function MessageBubble({
     setMenu(false);
   };
   const call = message.call;
+  const ref = useDismiss<HTMLDivElement>(menu, () => setMenu(false));
+  const invite = !message.isCode && !message.attachment && message.text.includes("#join=") ? readInvite(message.text) : null;
+  const reactions = [...message.reactions, ...(message.peerReaction ? [message.peerReaction] : [])];
 
   return (
     <div className={cn("group flex", isMe ? "justify-end" : "justify-start", first ? "mt-2" : "mt-0.5")}>
-      <div className="relative max-w-[85%] sm:max-w-[65%]" onDoubleClick={() => onReply(message.id)}>
+      <div ref={ref} className="relative max-w-[85%] sm:max-w-[65%]" onDoubleClick={() => !message.deleted && onReply(message.id)}>
         <div
           className={cn(
             "rounded-[10px] px-2.5 py-1.5 text-sm text-text-primary shadow-sm",
@@ -51,7 +62,11 @@ export function MessageBubble({
             </div>
           )}
 
-          {call ? (
+          {message.deleted ? (
+            <span className="italic text-text-tertiary">{message.text}</span>
+          ) : invite ? (
+            <InviteCard code={invite} mine={isMe} />
+          ) : call ? (
             <div className="flex items-center gap-3 py-1 pr-6">
               <span className={cn("rounded-full bg-black/20 p-2", call.outcome !== "answered" && "text-danger")}>
                 {call.video ? <Video className="size-4" /> : <Phone className="size-4" />}
@@ -89,6 +104,7 @@ export function MessageBubble({
 
         {menu && (
           <div className={cn("absolute top-7 z-20 w-56 rounded-[var(--radius-md)] border border-border-strong bg-surface-2 py-1 shadow-xl", isMe ? "right-0" : "left-0")}>
+            {!message.deleted && (
             <div className="flex justify-between border-b border-border px-2 pb-1">
               {QUICK_REACTIONS.map((emoji) => (
                 <button key={emoji} onClick={act(() => onReact(message.id, emoji))} className="rounded p-1 text-lg hover:bg-surface-3">
@@ -96,18 +112,39 @@ export function MessageBubble({
                 </button>
               ))}
             </div>
-            <MenuItem onClick={act(() => onReply(message.id))}>Reply</MenuItem>
-            {!message.attachment && <MenuItem onClick={act(() => navigator.clipboard.writeText(message.text))}>Copy</MenuItem>}
+            )}
+            {!message.deleted && <MenuItem onClick={act(() => onReply(message.id))}>Reply</MenuItem>}
+            {!message.deleted && !message.attachment && <MenuItem onClick={act(() => navigator.clipboard.writeText(message.text))}>Copy</MenuItem>}
+            {!message.deleted && isMe && onDeleteForAll && <MenuItem onClick={act(() => onDeleteForAll(message.id))}>Delete for everyone</MenuItem>}
             <MenuItem onClick={act(() => onDelete(message.id))}>Delete for me</MenuItem>
           </div>
         )}
 
-        {message.reactions.length > 0 && (
+        {reactions.length > 0 && (
           <div className={cn("relative -mt-1.5 flex", isMe ? "justify-end pr-2" : "justify-start pl-2")}>
-            <span className="rounded-full border border-border bg-surface px-1.5 py-0.5 text-xs">{message.reactions.join("")}</span>
+            <span className="rounded-full border border-border bg-surface px-1.5 py-0.5 text-xs">{reactions.join("")}</span>
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+/** An invite in a chat: one tap to connect, or a QR to show someone else. */
+function InviteCard({ code, mine }: { code: string; mine: boolean }) {
+  const navigate = useNavigate();
+  return (
+    <div className="space-y-2 py-1 text-center">
+      <p className="font-medium">Telepathy invite</p>
+      <QrCode value={inviteLink(code)} />
+      <p className="font-mono tracking-widest">{formatCode(code)}</p>
+      {mine ? (
+        <p className="text-xs text-text-secondary">Works once, for 30 minutes, while Telepathy is open.</p>
+      ) : (
+        <button className="w-full rounded-full bg-accent px-4 py-2 text-sm font-semibold text-text-on-accent" onClick={() => navigate("/chats/new", { state: { invite: code } })}>
+          Connect
+        </button>
+      )}
     </div>
   );
 }

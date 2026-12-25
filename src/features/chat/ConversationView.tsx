@@ -11,6 +11,9 @@ import { ReportDialog } from "@/features/chat/components/ReportDialog";
 import { ContactStatus } from "@/features/chat/components/ContactStatus";
 import { startCall } from "@/services/calls/calls";
 import { SendPreview } from "@/features/chat/components/SendPreview";
+import { flushChanges } from "@/services/contacts/session";
+import { openInvite } from "@/features/connect/openInvite";
+import { inviteLink } from "@/features/connect/invite";
 import { dayLabel } from "@/utils/chatTime";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { IconButton } from "@/components/ui/IconButton";
@@ -208,14 +211,32 @@ function Conversation({ id }: { id: string }) {
   };
   const hasFiles = (e: React.DragEvent) => e.dataTransfer.types.includes("Files");
 
+  const shareChanges = () => {
+    const service = getConnection(id);
+    if (service?.state === "connected") flushChanges(id, service);
+  };
   const react = async (messageId: string, emoji: string) => {
     const msg = messageById.get(messageId);
     if (!msg) return;
-    const has = msg.reactions.includes(emoji);
-    await db.messages.update(messageId, {
-      reactions: has ? msg.reactions.filter((r) => r !== emoji) : [...msg.reactions, emoji],
-    });
+    // One reaction each; tapping it again takes it back.
+    await db.messages.update(messageId, { reactions: msg.reactions.includes(emoji) ? [] : [emoji], sync: true });
+    shareChanges();
   };
+
+  const deleteForAll = async (messageId: string) => {
+    await db.messages.where("id").equals(messageId).modify((m) => {
+      m.deleted = true;
+      m.sync = true;
+      m.text = "This message was deleted";
+      m.reactions = [];
+      delete m.status;
+      delete m.attachment;
+      delete m.peerReaction;
+    });
+    shareChanges();
+  };
+
+  const shareInvite = () => sendText(`Chat with me on Telepathy: ${inviteLink(openInvite())}`);
 
   const deleteMessage = async (messageId: string) => {
     await db.messages.delete(messageId);
@@ -377,6 +398,7 @@ function Conversation({ id }: { id: string }) {
                   onReply={setReplyToId}
                   onDelete={deleteMessage}
                   onReact={react}
+                  onDeleteForAll={deleteForAll}
                 />
               </Fragment>
             );
@@ -393,6 +415,7 @@ function Conversation({ id }: { id: string }) {
         }}
         onSend={send}
         replyTo={replyToMessage}
+        onShareInvite={shareInvite}
         onCancelReply={() => setReplyToId(null)}
         isCode={isCode}
         onToggleCode={() => setIsCode((v) => !v)}

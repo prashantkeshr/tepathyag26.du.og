@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ArrowLeft, MoreVertical, Video, Phone } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { useDismiss } from "@/hooks/useDismiss";
 import { Avatar } from "@/components/ui/Avatar";
 import { cn } from "@/utils/cn";
 import type { ConnectionState } from "@/services/connection/connectionState";
@@ -47,6 +48,10 @@ export function ChatHeader({
   const [menu, setMenu] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const connected = connectionState === "connected";
+  const menuRef = useDismiss<HTMLDivElement>(menu, () => {
+    setMenu(false);
+    setConfirmDelete(false);
+  });
 
   const status = typing
     ? "typing…"
@@ -70,7 +75,7 @@ export function ChatHeader({
     );
 
   return (
-    <div className="relative flex items-center gap-2 border-b border-border bg-bg-elevated px-2 py-2 sm:px-3">
+    <div ref={menuRef} className="relative flex items-center gap-2 border-b border-border bg-bg-elevated px-2 py-2 sm:px-3">
       <button aria-label="Back" className={cn(button, "lg:hidden")} onClick={() => navigate(backTo)}>
         <ArrowLeft className="size-5" />
       </button>
@@ -100,6 +105,7 @@ export function ChatHeader({
       {menu && (
         <div className="absolute right-2 top-full z-30 w-52 rounded-[var(--radius-md)] border border-border-strong bg-surface-2 py-1 shadow-xl">
           {item("Search", onSearchToggle)}
+          {item("Connect someone new", () => navigate("/chats/new"))}
           {item(saved ? "Remove from saved" : "Save chat", onToggleSave)}
           {item("Export chat", onExport)}
           {item("Report", onReport)}

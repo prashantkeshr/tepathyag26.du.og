@@ -14,6 +14,8 @@ type ControlMessage =
   | { marker: typeof CONTROL_MARKER; kind: "call"; action: CallAction; video: boolean }
   | { marker: typeof CONTROL_MARKER; kind: "chat"; id: string; text: string; isCode: boolean }
   | { marker: typeof CONTROL_MARKER; kind: "ack"; id: string }
+  | { marker: typeof CONTROL_MARKER; kind: "react"; target: string; mine: boolean; emoji: string }
+  | { marker: typeof CONTROL_MARKER; kind: "remove"; target: string }
   | { marker: typeof CONTROL_MARKER; kind: "contact"; secret: string };
 
 function isControlMessage(text: string): ControlMessage | null {
@@ -37,6 +39,13 @@ export interface ChatPayload {
   id: string;
   text: string;
   isCode: boolean;
+}
+
+/** A reaction. `mine` says the message it is on was written by whoever sent this. */
+export interface ReactionPayload {
+  target: string;
+  mine: boolean;
+  emoji: string;
 }
 
 /** Holds events that arrive while no view is subscribed. */
@@ -96,6 +105,9 @@ export class WebRTCService {
   readonly chats = new Inbox<ChatPayload>();
   readonly files = new Inbox<ReceivedFile>();
   readonly acks = new Inbox<string>();
+  readonly reactions = new Inbox<ReactionPayload>();
+  /** Ids of the sender's own messages they deleted for both of us. */
+  readonly removals = new Inbox<string>();
   /** Long-term secret offered by the other side, for reconnecting later. */
   readonly contacts = new Inbox<string>();
   private remoteStream: MediaStream | null = null;
@@ -184,6 +196,8 @@ export class WebRTCService {
       else this.messageHandlers.forEach((h) => h(e.data));
     };
     channel.onopen = () => this.openHandlers.forEach((h) => h());
+    // Arrives well before ICE notices, when the other side closes the app.
+    channel.onclose = () => this.setState("close");
   }
 
   private wireFileChannel(channel: RTCDataChannel) {
@@ -225,10 +239,23 @@ export class WebRTCService {
     this.sendControl({ marker: CONTROL_MARKER, kind: "typing" });
   }
 
-  /** Swaps the outgoing camera without renegotiating. */
-  async replaceVideoTrack(next: MediaStreamTrack) {
-    const sender = this.pc.getSenders().find((s) => s.track?.kind === "video");
+  /** Swaps the outgoing camera, screen or microphone without renegotiating. */
+  async replaceTrack(next: MediaStreamTrack) {
+    const sender = this.pc.getSenders().find((s) => s.track?.kind === next.kind);
     await sender?.replaceTrack(next);
+  }
+
+  /** Both return false when there's no open channel, so the caller can retry later. */
+  sendReaction(target: string, mine: boolean, emoji: string): boolean {
+    if (this.channel?.readyState !== "open") return false;
+    this.sendControl({ marker: CONTROL_MARKER, kind: "react", target, mine, emoji });
+    return true;
+  }
+
+  sendRemoval(target: string): boolean {
+    if (this.channel?.readyState !== "open") return false;
+    this.sendControl({ marker: CONTROL_MARKER, kind: "remove", target });
+    return true;
   }
 
   sendContact(secret: string) {
@@ -285,6 +312,14 @@ export class WebRTCService {
     }
     if (message.kind === "ack") {
       this.acks.emit(String(message.id));
+      return;
+    }
+    if (message.kind === "react") {
+      this.reactions.emit({ target: String(message.target), mine: message.mine === true, emoji: String(message.emoji).slice(0, 8) });
+      return;
+    }
+    if (message.kind === "remove") {
+      this.removals.emit(String(message.target));
       return;
     }
     if (message.kind === "sdp") {

@@ -77,6 +77,22 @@ export async function syncContacts() {
   }
 }
 
+let lastRestart = 0;
+
+/** Starts again for every contact that isn't connected: after the network
+ * returns, the phone wakes, or the user asks. */
+export async function reconnectContacts(force = false) {
+  if (!force && Date.now() - lastRestart < 5000) return;
+  lastRestart = Date.now();
+  for (const c of await db.contacts.toArray()) {
+    const link = links.get(c.id);
+    if (!link || getConnection(c.conversationId)?.state === "connected") continue;
+    links.delete(c.id);
+    link.stop.then((stop) => stop());
+  }
+  await syncContacts();
+}
+
 export async function removeContact(conversationId: string, block = false) {
   const contact = await db.contacts.where("conversationId").equals(conversationId).first();
   removeConnection(conversationId);

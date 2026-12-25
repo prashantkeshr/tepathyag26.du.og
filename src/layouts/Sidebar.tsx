@@ -4,6 +4,7 @@ import { Search, QrCode, Info } from "lucide-react";
 import { db } from "@/services/storage/db";
 import { LogoMark } from "@/components/ui/Logo";
 import { Avatar } from "@/components/ui/Avatar";
+import { ContactsMenu } from "@/layouts/ContactsMenu";
 import { UnreadBadge } from "@/layouts/UnreadBadge";
 import { primaryNavItems, settingsNavItem } from "@/layouts/nav-items";
 import { cn } from "@/utils/cn";
@@ -29,13 +30,10 @@ export function Sidebar({ onOpenCommandPalette }: { onOpenCommandPalette: () => 
       </div>
 
       <div className="px-3 pb-3">
-        <NavLink
-          to="/chats/new"
-          className="flex w-full items-center justify-center gap-2 rounded-[var(--radius-md)] bg-accent px-3 py-2.5 text-sm font-medium text-text-on-accent hover:bg-accent-hover transition-colors"
-        >
+        <ContactsMenu className="flex w-full items-center justify-center gap-2 rounded-[var(--radius-md)] bg-accent px-3 py-2.5 text-sm font-medium text-text-on-accent hover:bg-accent-hover transition-colors">
           <QrCode className="size-4" />
-          New chat
-        </NavLink>
+          Connect
+        </ContactsMenu>
       </div>
 
       <nav className="flex-1 space-y-0.5 overflow-y-auto px-3">
