@@ -23,6 +23,7 @@ export function ChatHeader({
   onReport,
   onSearchToggle,
   onConnectHere,
+  onIntroduce,
   onRename,
   onTogglePin,
   onToggleMute,
@@ -48,6 +49,7 @@ export function ChatHeader({
   onReport?: () => void;
   onSearchToggle?: () => void;
   onConnectHere?: () => void;
+  onIntroduce?: () => void;
   onRename?: () => void;
   onTogglePin?: () => void;
   onToggleMute?: () => void;
@@ -128,6 +130,7 @@ export function ChatHeader({
           {item(archived ? "Unarchive" : "Archive", onToggleArchive)}
           <p className="mt-1 border-t border-border px-4 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-text-tertiary">More</p>
           {item("QR & link for this chat", onConnectHere)}
+          {item("Introduce to a contact", onIntroduce)}
           {item("Connect someone new", () => navigate("/chats/new"))}
           {item("Export chat", onExport)}
           <div className="my-1 border-t border-border" />

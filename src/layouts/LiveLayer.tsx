@@ -3,6 +3,8 @@ import { useNavigate } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useToast } from "@/components/ui/Toast";
 import { CallPanel, IncomingCallScreen } from "@/features/chat/components/CallPanel";
+import { answerGroupCall, getGroupCall, leaveGroupCall, subscribeGroupCall } from "@/services/calls/groupCall";
+import { GroupCallScreen } from "@/features/social/GroupCallScreen";
 import { ring, silence } from "@/services/calls/ringtone";
 import { getPref } from "@/utils/preferences";
 import { chatName } from "@/utils/chatName";
@@ -58,6 +60,14 @@ export function LiveLayer() {
   const mini = !!call && miniFor === call.conversationId;
   if (!call && miniFor) setMiniFor(null);
 
+  const groupCall = useSyncExternalStore(subscribeGroupCall, getGroupCall);
+  const groupRinging = groupCall?.status === "ringing";
+  useEffect(() => {
+    if (!groupRinging || getPref("sounds", "on") !== "on") return;
+    ring(true);
+    return silence;
+  }, [groupRinging]);
+
   const accept = async (audioOnly: boolean) => {
     const error = await acceptCall(audioOnly);
     if (error) show(error, "danger");
@@ -77,6 +87,19 @@ export function LiveLayer() {
           <p className="truncate text-[13px] text-text-secondary">{alert.text}</p>
         </button>
       )}
+
+      {groupCall?.status === "ringing" && (
+        <IncomingCallScreen
+          peerNickname={groupCall.name}
+          kind={groupCall.video ? "video" : "audio"}
+          onAccept={async () => {
+            const error = await answerGroupCall();
+            if (error) show(error, "danger");
+          }}
+          onDecline={leaveGroupCall}
+        />
+      )}
+      {groupCall?.status === "in" && <GroupCallScreen call={groupCall} />}
 
       {call && call.direction === "in" && call.status === "ringing" && (
         <IncomingCallScreen

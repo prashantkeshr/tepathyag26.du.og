@@ -28,7 +28,7 @@ export function ContactsMenu({ className, children }: { className: string; child
   const contacts = useLiveQuery(async () => {
     const saved = await db.contacts.toArray();
     const chats = await db.conversations.bulkGet(saved.map((c) => c.conversationId));
-    return chats.filter((c) => c !== undefined);
+    return chats.filter((c) => c !== undefined).filter((c) => !c.hidden);
   }, [], []);
   const sorted = [...contacts].sort((a, b) => Number(online.has(b.id)) - Number(online.has(a.id)) || chatName(a).localeCompare(chatName(b)));
 

@@ -154,6 +154,8 @@ export async function pair(
       stop();
       const conversationId = target ?? (await conversationFor(peerId));
       if (target) await takeOver(target, peerId);
+      // Pairing on purpose with a group member gives them their own chat.
+      await db.conversations.where("id").equals(conversationId).modify({ hidden: false });
       if (role === "guest") {
         service.contacts.on((secret) => remember(peerId, secret, conversationId, service));
       }

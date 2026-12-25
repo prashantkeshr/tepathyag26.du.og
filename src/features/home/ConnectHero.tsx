@@ -16,7 +16,7 @@ const actions: { mode: ConnectMode; icon: typeof QrCode; title: string; text: st
 export function ConnectHero() {
   const navigate = useNavigate();
   const recent = useLiveQuery(
-    async () => (await db.conversations.orderBy("startedAt").reverse().limit(4).toArray()),
+    async () => (await db.conversations.orderBy("startedAt").reverse().filter((c) => !c.hidden).limit(4).toArray()),
     [],
     [],
   );

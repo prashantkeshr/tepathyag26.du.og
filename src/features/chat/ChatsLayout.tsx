@@ -3,16 +3,18 @@ import { useMatch, useNavigate, useOutlet, useParams } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
 import {
   MessageSquarePlus, Search, Check, CheckCheck, Clock, Camera, Mic, FileText, Phone, Video,
-  ArrowUpRight, ArrowDownLeft, Lock, Pin, BellOff,
+  ArrowUpRight, ArrowDownLeft, Lock, Pin, BellOff, Users,
 } from "lucide-react";
 import { db, type MessageRecord } from "@/services/storage/db";
 import { getConnection, onConnectionsChange } from "@/services/webrtc/activeConnections";
 import { Avatar } from "@/components/ui/Avatar";
 import { cn } from "@/utils/cn";
 import { clockTime, dayLabel } from "@/utils/chatTime";
+import { NewGroupDialog } from "@/features/social/NewGroupDialog";
+import { StatusPanel } from "@/features/social/StatusPanel";
 import { chatName } from "@/utils/chatName";
 
-type Tab = "all" | "unread" | "calls" | "starred" | "archived";
+type Tab = "all" | "unread" | "status" | "calls" | "starred" | "archived";
 
 const listTime = (ts: number) => (dayLabel(ts) === "Today" ? clockTime(ts) : dayLabel(ts));
 
@@ -38,6 +40,7 @@ export function ChatsLayout() {
   const onList = !!useMatch("/chats");
   const [tab, setTab] = useState<Tab>("all");
   const [query, setQuery] = useState("");
+  const [newGroup, setNewGroup] = useState(false);
 
   const data = useLiveQuery(async () => {
     const conversations = await db.conversations.toArray();
@@ -73,7 +76,7 @@ export function ChatsLayout() {
 
   const q = query.trim().toLowerCase();
   const rows = (data?.rows ?? []).filter(
-    (r) => (tab === "archived" ? r.archived : !r.archived) && (tab !== "unread" || r.unread > 0) && chatName(r).toLowerCase().includes(q),
+    (r) => !(r.hidden && !r.last) && (tab === "archived" ? r.archived : !r.archived) && (tab !== "unread" || r.unread > 0) && chatName(r).toLowerCase().includes(q),
   );
   const calls = (data?.calls ?? []).filter((c) => chatName(c.who).toLowerCase().includes(q));
   // Searching also looks inside every chat; the Starred tab lists what you starred.
@@ -91,6 +94,9 @@ export function ChatsLayout() {
       <section aria-label="Chat list" className={cn("min-h-0 w-full flex-col border-r border-border lg:flex lg:w-[360px] lg:shrink-0", onList ? "flex" : "hidden")}>
         <div className="flex items-center justify-between px-4 pb-2 pt-4">
           <h1 className="text-xl font-bold text-text-primary">Chats</h1>
+          <button aria-label="New group" title="New group" className="ml-auto rounded-full p-2 text-text-secondary hover:bg-surface-2 hover:text-text-primary" onClick={() => setNewGroup(true)}>
+            <Users className="size-5" />
+          </button>
           <button aria-label="New chat" title="New chat" className="rounded-full p-2 text-text-secondary hover:bg-surface-2 hover:text-text-primary" onClick={() => navigate("/chats/new")}>
             <MessageSquarePlus className="size-5" />
           </button>
@@ -99,8 +105,8 @@ export function ChatsLayout() {
           <Search className="size-4 text-text-tertiary" />
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search" aria-label="Search chats" className="min-w-0 flex-1 bg-transparent text-sm text-text-primary outline-none placeholder:text-text-tertiary" />
         </label>
-        <div className="flex shrink-0 gap-2 overflow-x-auto px-3 py-2">
-          {(["all", "unread", "calls", "starred", "archived"] as const).map((t) => (
+        <div className="flex shrink-0 gap-2 overflow-x-auto px-3 py-2 [scrollbar-width:none]">
+          {(["all", "unread", "status", "calls", "starred", "archived"] as const).map((t) => (
             <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)} className={cn("rounded-full px-3 py-1 text-xs font-medium capitalize", tab === t ? "bg-accent-muted text-accent" : "bg-surface-2 text-text-secondary")}>
               {t}
             </button>
@@ -108,6 +114,7 @@ export function ChatsLayout() {
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto">
+          {tab === "status" && <StatusPanel />}
           {tab === "calls"
             ? calls.map((c) => {
                 const Arrow = c.sender === "me" ? ArrowUpRight : ArrowDownLeft;
@@ -125,7 +132,7 @@ export function ChatsLayout() {
                   </button>
                 );
               })
-            : tab === "starred" ? null : rows.map((r) => (
+            : tab === "starred" || tab === "status" ? null : rows.map((r) => (
                 <button
                   key={r.id}
                   onClick={() => navigate(`/chats/${r.id}`)}
@@ -167,13 +174,15 @@ export function ChatsLayout() {
               <span className="line-clamp-2 break-words text-[13px] text-text-secondary">{m.text}</span>
             </button>
           ))}
-          {data && found.length === 0 && (tab === "calls" ? calls : tab === "starred" ? found : rows).length === 0 && (
+          {data && tab !== "status" && found.length === 0 && (tab === "calls" ? calls : tab === "starred" ? found : rows).length === 0 && (
             <p className="px-6 py-10 text-center text-sm text-text-tertiary">
               {q ? "No matches" : tab === "calls" ? "No calls yet" : tab === "starred" ? "No starred messages" : tab === "archived" ? "No archived chats" : tab === "unread" ? "No unread chats" : "No chats yet. Tap the new chat button to connect with someone."}
             </p>
           )}
         </div>
       </section>
+
+      <NewGroupDialog open={newGroup} onClose={() => setNewGroup(false)} />
 
       <div className={cn("min-h-0 min-w-0 flex-1 flex-col overflow-y-auto lg:flex", onList ? "hidden" : "flex")}>
         {outlet ?? (

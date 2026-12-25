@@ -55,7 +55,7 @@ export function SendPreview({
               )}
             </div>
             <figcaption className="truncate px-2 py-1.5 text-xs text-text-secondary">
-              {f.size > MAX_FILE_BYTES ? <span className="text-danger">Over 50 MB: </span> : null}
+              {f.size > MAX_FILE_BYTES ? <span className="text-danger">Over 500 MB: </span> : null}
               {f.name}
             </figcaption>
             <button

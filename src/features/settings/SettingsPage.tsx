@@ -61,6 +61,7 @@ export function SettingsPage() {
       db.blockedUsers.clear(),
       db.messages.clear(),
       db.contacts.clear(),
+      db.statuses.clear(),
     ]);
     await syncContacts();
     setCounts({ savedPeople: 0, conversations: 0, ideas: 0 });

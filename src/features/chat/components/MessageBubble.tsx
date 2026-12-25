@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { QrCode } from "@/features/connect/QrCode";
 import { inviteLink, readInvite } from "@/features/connect/invite";
 import { formatCode } from "@/services/signaling/crypto";
+import { acceptIntro, joinGroup } from "@/services/social/groups";
 import { useDismiss } from "@/hooks/useDismiss";
 import { Check, CheckCheck, Clock, AlertCircle, ChevronDown, Phone, Video, Star } from "lucide-react";
 import { AttachmentView } from "./AttachmentView";
@@ -31,7 +32,8 @@ export function MessageBubble({
   replyToMessage?: MessageRecord;
   onReply: (id: string) => void;
   onDelete: (id: string) => void;
-  onReact: (id: string, emoji: string) => void;
+  /** Absent in groups. */
+  onReact?: (id: string, emoji: string) => void;
   /** Absent where there is nobody to delete it for. */
   onDeleteForAll?: (id: string) => void;
   onEdit?: (id: string) => void;
@@ -70,6 +72,10 @@ export function MessageBubble({
 
           {message.deleted ? (
             <span className="italic text-text-tertiary">{message.text}</span>
+          ) : message.intro ? (
+            <Offer title={message.text} done={message.intro.accepted} doneText="You're connected" action="Accept" note="Only accept if you trust both of you. Compare safety codes to be sure." onAccept={() => acceptIntro(message)} />
+          ) : message.groupInvite ? (
+            <Offer title={message.text} done={message.groupInvite.accepted} doneText="You joined" action="Join group" note={`With ${message.groupInvite.group.members.map((m) => m.name).join(", ")}. You'll connect to them directly.`} onAccept={() => joinGroup(message)} />
           ) : invite ? (
             <InviteCard code={invite} mine={isMe} />
           ) : call ? (
@@ -112,10 +118,10 @@ export function MessageBubble({
 
         {menu && (
           <div className={cn("absolute top-7 z-20 w-56 rounded-[var(--radius-md)] border border-border-strong bg-surface-2 py-1 shadow-xl", isMe ? "right-0" : "left-0")}>
-            {!message.deleted && (
+            {!message.deleted && onReact && (
             <div className="flex justify-between border-b border-border px-2 pb-1">
               {QUICK_REACTIONS.map((emoji) => (
-                <button key={emoji} onClick={act(() => onReact(message.id, emoji))} className="rounded p-1 text-lg hover:bg-surface-3">
+                <button key={emoji} onClick={act(() => onReact!(message.id, emoji))} className="rounded p-1 text-lg hover:bg-surface-3">
                   {emoji}
                 </button>
               ))}
@@ -155,6 +161,24 @@ function InviteCard({ code, mine }: { code: string; mine: boolean }) {
         <button className="w-full rounded-full bg-accent px-4 py-2 text-sm font-semibold text-text-on-accent" onClick={() => navigate("/chats/new", { state: { invite: code } })}>
           Connect
         </button>
+      )}
+    </div>
+  );
+}
+
+function Offer({ title, note, action, done, doneText, onAccept }: { title: string; note: string; action: string; done?: boolean; doneText: string; onAccept: () => void }) {
+  return (
+    <div className="space-y-2 py-1">
+      <p className="font-medium">{title}</p>
+      {done ? (
+        <p className="text-xs text-success">{doneText}</p>
+      ) : (
+        <>
+          <p className="max-w-60 text-xs text-text-secondary">{note}</p>
+          <button className="w-full rounded-full bg-accent px-4 py-2 text-sm font-semibold text-text-on-accent" onClick={onAccept}>
+            {action}
+          </button>
+        </>
       )}
     </div>
   );

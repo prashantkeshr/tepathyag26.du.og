@@ -18,6 +18,7 @@ type ControlMessage =
   | { marker: typeof CONTROL_MARKER; kind: "remove"; target: string }
   | { marker: typeof CONTROL_MARKER; kind: "edit"; target: string; text: string }
   | { marker: typeof CONTROL_MARKER; kind: "read"; ids: string[] }
+  | { marker: typeof CONTROL_MARKER; kind: "ext"; body: ExtBody }
   | { marker: typeof CONTROL_MARKER; kind: "contact"; secret: string };
 
 function isControlMessage(text: string): ControlMessage | null {
@@ -49,6 +50,9 @@ export interface ReactionPayload {
   mine: boolean;
   emoji: string;
 }
+
+/** Newer features share one message kind; each checks its own fields. */
+export type ExtBody = { type: string } & Record<string, unknown>;
 
 /** Holds events that arrive while no view is subscribed. */
 class Inbox<T> {
@@ -115,6 +119,9 @@ export class WebRTCService {
   private remoteStream: MediaStream | null = null;
   readonly edits = new Inbox<{ target: string; text: string }>();
   readonly reads = new Inbox<string[]>();
+  readonly ext = new Inbox<ExtBody>();
+  /** Added for screen sharing where there was no camera to replace. */
+  private screenSender: RTCRtpSender | null = null;
   readonly calls = new Inbox<{ action: CallAction; video: boolean }>();
 
   constructor() {
@@ -274,13 +281,34 @@ export class WebRTCService {
     return true;
   }
 
+  sendExt(body: ExtBody): boolean {
+    if (this.channel?.readyState !== "open") return false;
+    this.sendControl({ marker: CONTROL_MARKER, kind: "ext", body });
+    return true;
+  }
+
+  /** Puts a screen (or the camera again, or nothing) on the outgoing video. */
+  async sendVideo(track: MediaStreamTrack | null) {
+    const sender = this.screenSender ?? this.pc.getSenders().find((s) => s.track?.kind === "video");
+    if (sender) await sender.replaceTrack(track);
+    else if (track && this.localStream) this.screenSender = this.pc.addTrack(track, this.localStream);
+  }
+
+  /** Removes what we send without stopping it or ending a one-to-one call. */
+  stopSending() {
+    this.pc.getSenders().forEach((sender) => this.pc.removeTrack(sender));
+    this.localStream = null;
+    this.remoteStream = null;
+    this.screenSender = null;
+  }
+
   sendContact(secret: string) {
     this.sendControl({ marker: CONTROL_MARKER, kind: "contact", secret });
   }
 
   /** Files are queued: the protocol carries one transfer at a time. */
   sendFile(
-    file: { id: string; name: string; mime: string; voice: boolean; blob: Blob },
+    file: { id: string; name: string; mime: string; voice: boolean; blob: Blob; group?: string },
     onProgress?: (fraction: number) => void,
   ): Promise<void> {
     const task = this.fileQueue.then(async () => {
@@ -344,6 +372,10 @@ export class WebRTCService {
     }
     if (message.kind === "read") {
       if (Array.isArray(message.ids)) this.reads.emit(message.ids.map(String));
+      return;
+    }
+    if (message.kind === "ext") {
+      if (message.body && typeof message.body.type === "string") this.ext.emit(message.body);
       return;
     }
     if (message.kind === "sdp") {
@@ -450,6 +482,8 @@ export class WebRTCService {
   }
 
   private cleanupLocalMedia() {
+    if (this.screenSender) this.pc.removeTrack(this.screenSender);
+    this.screenSender = null;
     if (!this.localStream) return;
     this.localStream.getTracks().forEach((track) => track.stop());
     this.pc.getSenders().forEach((sender) => {

@@ -113,7 +113,7 @@ export function CallPanel({
   const [swapped, setSwapped] = useState(false);
 
   const { kind, status, startedAt, local, remote, screen, micOn, cameraOn } = call;
-  const showRemoteVideo = kind === "video" && !!remote?.getVideoTracks().length;
+  const showRemoteVideo = (kind === "video" || !!call.remoteScreen) && !!remote?.getVideoTracks().length;
   const label = status === "active" && startedAt ? duration((now - startedAt) / 1000) : status === "ringing" ? "Calling…" : "Connecting…";
 
   // Over video, the controls get out of the way until the screen is touched.
@@ -128,7 +128,7 @@ export function CallPanel({
     setActivity((a) => a + 1);
   };
   const hidden = showRemoteVideo && !shown && !devicesOpen;
-  const showLocal = !compact && kind === "video" && !!local && (!!screen || cameraOn);
+  const showLocal = !compact && !!local && (!!screen || (kind === "video" && cameraOn));
   // Tapping the small picture trades places with the big one.
   const isSwapped = swapped && showLocal && showRemoteVideo;
   const fit = (floating: boolean) => (floating || fill ? "size-full object-cover" : "size-full object-contain");
@@ -199,7 +199,7 @@ export function CallPanel({
             </Round>
           </>
         )}
-        {kind === "video" && canShareScreen && status === "active" && (
+        {canShareScreen && status === "active" && (
           <Round label={screen ? "Stop sharing screen" : "Share screen"} tone={screen ? "off" : undefined} onClick={toggleScreenShare}>
             {screen ? <MonitorOff /> : <MonitorUp />}
           </Round>
@@ -237,7 +237,7 @@ export function IncomingCallScreen({
   peerAvatar?: string;
   kind: "video" | "audio";
   onAccept: () => void;
-  onAcceptAudioOnly: () => void;
+  onAcceptAudioOnly?: () => void;
   onDecline: () => void;
 }) {
   return (
@@ -248,7 +248,7 @@ export function IncomingCallScreen({
         <p className="text-sm text-white/70">Incoming {kind === "video" ? "video" : "voice"} call</p>
       </div>
       <div className="flex w-full max-w-xs flex-col items-center gap-6">
-        {kind === "video" && (
+        {kind === "video" && onAcceptAudioOnly && (
           <button onClick={onAcceptAudioOnly} className="text-sm text-white/80 underline">
             Answer with voice only
           </button>

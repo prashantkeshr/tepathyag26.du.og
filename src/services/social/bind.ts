@@ -1,0 +1,24 @@
+/** Routes the newer kinds of traffic on a connection. Called once per connection. */
+import { db } from "@/services/storage/db";
+import { setRemoteScreen } from "@/services/calls/calls";
+import { onGroupCallSignal } from "@/services/calls/groupCall";
+import { receiveStatus, sendMyStatuses } from "./status";
+import { deliverTo, receiveSocial } from "./groups";
+import type { WebRTCService } from "@/services/webrtc/WebRTCService";
+
+export async function bindSocial(conversationId: string, service: WebRTCService) {
+  const contact = () => db.contacts.where("conversationId").equals(conversationId).first();
+  service.ext.on(async (body) => {
+    if (body.type === "screen") return setRemoteScreen(service, body.on === true);
+    // Everything else is only accepted from a saved contact.
+    const from = await contact();
+    if (!from) return;
+    if (body.type === "status" || body.type === "status-remove") await receiveStatus(from.id, body);
+    else if (body.type === "gcall") await onGroupCallSignal(from.id, body, service);
+    else await receiveSocial(from, conversationId, body, service);
+  });
+  const me = await contact();
+  if (!me) return;
+  await sendMyStatuses(service);
+  await deliverTo(me.id, service);
+}

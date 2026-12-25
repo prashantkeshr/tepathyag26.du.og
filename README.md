@@ -85,14 +85,15 @@ It's designed as a serious alternative to old-style anonymous video-chat sites: 
 - Read receipts (can be turned off), edit, forward and star messages, search across chats, rename, pin, mute and archive chats, call ringing, and accent colour, text size and chat background choices.
 - Installable app that opens offline, calls that shrink to a floating window, and a short first-run guide.
 - Video-call previews you can drag, resize and swap, and a QR or link in each chat that reconnects someone into that same chat.
-- **Media sharing** — photos, videos, files (up to 50 MB) and voice messages over a dedicated data channel, chunked and SHA-256 verified, with delivery ticks. Received files are never opened automatically; SVG/HTML are download-only. *Not yet tested between two separate devices.*
+- **Groups, introductions and status** — group chats (up to 8) and group calls (up to 4) as a direct mesh, introduce two contacts to each other, 24-hour status updates, resumable transfers and screen sharing from voice calls. *Tested between separate browser profiles on one computer, not yet between separate devices.*
+- **Media sharing** — photos, videos, files (up to 500 MB) and voice messages over a dedicated data channel, chunked and SHA-256 verified, with delivery ticks. Received files are never opened automatically; SVG/HTML are download-only. *Not yet tested between two separate devices.*
 - Local-first storage on IndexedDB (Dexie) — profile, saved people, conversations, messages, and ideas persist on-device
 - Real, working Settings: theme control, live storage-usage inspector, one-click local data reset, profile editing
 - A professional design-system component library (buttons, dialogs, toasts, chips, avatars, empty states, and more) built on outline icons, not emoji
 - Installable PWA groundwork — manifest, icons, and offline-safe shell
 
 **Designed and scaffolded, shipping in upcoming phases** (see [Roadmap](#roadmap)):
-- Audio/video calling, a bundled TURN relay for restrictive networks (you can add your own in Settings) · Automatic random matching (needs a signaling *server*, which Mode A intentionally doesn't require) · Topic/group rooms (need a server-assisted SFU) · Idea whiteboard & code sharing · Resumable file transfer and delivery while the app is closed · Full privacy center · Connection diagnostics · Full offline PWA · i18n (English, Hindi, and more)
+- Audio/video calling, a bundled TURN relay for restrictive networks (you can add your own in Settings) · Automatic random matching (needs a signaling *server*, which Mode A intentionally doesn't require) · Topic/group rooms (need a server-assisted SFU) · Idea whiteboard & code sharing · Delivery while the app is closed · Full privacy center · Connection diagnostics · Full offline PWA · i18n (English, Hindi, and more)
 
 Every unfinished feature says so honestly in the UI — Telepathy never simulates a fake "connecting…" animation or a matching flow that isn't actually wired up.
 

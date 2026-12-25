@@ -5,6 +5,8 @@ import { isViewing, raiseAlert } from "@/services/alerts/alerts";
 import { attachCalls } from "@/services/calls/calls";
 import { parseIntroMessage, buildIntroMessage } from "@/services/webrtc/introMessage";
 import type { WebRTCService } from "@/services/webrtc/WebRTCService";
+import { bindSocial } from "@/services/social/bind";
+import { acknowledgeGroup, receiveGroupMessage } from "@/services/social/groups";
 import { getPref } from "@/utils/preferences";
 
 const bound = new WeakSet<WebRTCService>();
@@ -121,7 +123,18 @@ export async function bindSession(conversationId: string, service: WebRTCService
   service.chats.on((chat) => {
     addIncoming({ conversationId, remoteId: chat.id, text: chat.text, isCode: chat.isCode });
   });
-  service.files.on(({ id, name, mime, size, voice, blob }) => {
+  service.files.on(async ({ id, name, mime, size, voice, blob, group }) => {
+    if (group) {
+      const from = await db.contacts.where("conversationId").equals(conversationId).first();
+      if (from) {
+        await receiveGroupMessage(from.id, group, {
+          remoteId: id,
+          text: voice ? "Voice message" : name,
+          attachment: { name, mime, size, voice, blob },
+        });
+      }
+      return;
+    }
     addIncoming({
       conversationId,
       remoteId: id,
@@ -129,7 +142,9 @@ export async function bindSession(conversationId: string, service: WebRTCService
       attachment: { name, mime, size, voice, blob },
     }).catch(() => console.warn("Couldn't store a received file; storage may be full"));
   });
-  service.acks.on((id) => {
+  service.acks.on(async (id) => {
+    const from = await db.contacts.where("conversationId").equals(conversationId).first();
+    if (from && (await db.messages.get(id))?.pending) return acknowledgeGroup(from.id, id);
     db.messages.where("id").equals(id).modify((m) => {
       if (m.status !== "read") m.status = "delivered";
     });
@@ -166,6 +181,8 @@ export async function bindSession(conversationId: string, service: WebRTCService
       });
   });
   attachCalls(conversationId, service);
+  // Not awaited: it may be sending files.
+  bindSocial(conversationId, service);
 
   if (profile) {
     service.send(

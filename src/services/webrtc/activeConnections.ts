@@ -26,6 +26,8 @@ export function getConnection(conversationId: string): WebRTCService | undefined
   return registry.get(conversationId);
 }
 
+export const connectedServices = () => [...registry].filter(([, s]) => s.state === "connected");
+
 /** Comma-separated, so React can tell cheaply whether it changed. */
 export const onlineIds = () =>
   [...registry]

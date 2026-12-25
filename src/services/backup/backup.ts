@@ -10,7 +10,7 @@ const MAGIC = "TPBK1";
 const ITERATIONS = 600000;
 export const MIN_PASSWORD = 8;
 
-const TABLES = ["profile", "conversations", "messages", "contacts", "savedPeople", "ideas", "blockedUsers", "reports"] as const;
+const TABLES = ["profile", "conversations", "messages", "contacts", "statuses", "savedPeople", "ideas", "blockedUsers", "reports"] as const;
 type TableName = (typeof TABLES)[number];
 type Row = Record<string, unknown> & { id: string };
 

@@ -49,9 +49,29 @@ export interface ConversationRecord {
   savedAt?: number;
   /** A name you chose for them. */
   alias?: string;
+  /** Set for a group chat; its id is the same on every member's device. */
+  group?: GroupDef;
+  /** A group member you haven't chatted with one-to-one. */
+  hidden?: boolean;
   pinned?: boolean;
   muted?: boolean;
   archived?: boolean;
+}
+
+export interface GroupDef {
+  id: string;
+  name: string;
+  members: { id: string; name: string }[];
+}
+
+export interface StatusRecord {
+  id: string;
+  /** "me", or the contact's device id. */
+  from: string;
+  text: string;
+  image?: string;
+  createdAt: number;
+  seen?: boolean;
 }
 
 export interface MessageRecord {
@@ -72,6 +92,12 @@ export interface MessageRecord {
   /** Delivery state of my own messages; "sent" means handed to the channel. */
   status?: "queued" | "sending" | "sent" | "delivered" | "read" | "failed";
   edited?: boolean;
+  /** Who wrote a group message. */
+  author?: string;
+  /** Group members who haven't had it yet. */
+  pending?: string[];
+  intro?: { id: string; name: string; secret: string; accepted?: boolean };
+  groupInvite?: { group: GroupDef; links: Record<string, string>; accepted?: boolean };
   starred?: boolean;
   /** For received messages: the read receipt has been dealt with. */
   readSent?: boolean;
@@ -146,6 +172,7 @@ class TelepathyDatabase extends Dexie {
   blockedUsers!: EntityTable<BlockedUserRecord, "id">;
   settings!: EntityTable<SettingRecord, "key">;
   contacts!: EntityTable<ContactRecord, "id">;
+  statuses!: EntityTable<StatusRecord, "id">;
 
   constructor() {
     super("telepathy");
@@ -162,6 +189,7 @@ class TelepathyDatabase extends Dexie {
       reports: "id, conversationId, createdAt",
     });
     this.version(3).stores({ contacts: "id, conversationId" });
+    this.version(4).stores({ statuses: "id, from, createdAt" });
   }
 }
 

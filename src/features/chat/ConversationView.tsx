@@ -13,6 +13,9 @@ import { startCall } from "@/services/calls/calls";
 import { SendPreview } from "@/features/chat/components/SendPreview";
 import { flushChanges, sendReadReceipts } from "@/services/contacts/session";
 import { ChatInviteDialog } from "@/features/connect/ChatInviteDialog";
+import { GroupView } from "@/features/social/GroupView";
+import { PeoplePicker } from "@/features/social/PeoplePicker";
+import { introduce } from "@/services/social/groups";
 import { ForwardDialog } from "@/features/chat/components/ForwardDialog";
 import { Dialog } from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/Button";
@@ -45,6 +48,7 @@ function Conversation({ id }: { id: string }) {
 
   const conversation = useLiveQuery(async () => (await db.conversations.get(id)) ?? null, [id]);
   const messages = useLiveQuery(() => db.messages.where("conversationId").equals(id).sortBy("createdAt"), [id], []);
+  const contactId = useLiveQuery(async () => (await db.contacts.where("conversationId").equals(id).first())?.id, [id]);
   const isContact = useLiveQuery(async () => (await db.contacts.where("conversationId").equals(id).count()) > 0, [id], false);
   // Keep the newest message in view.
   const endRef = useRef<HTMLDivElement>(null);
@@ -75,6 +79,7 @@ function Conversation({ id }: { id: string }) {
   const [forwarding, setForwarding] = useState<MessageRecord | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [connectHere, setConnectHere] = useState(false);
+  const [introducing, setIntroducing] = useState(false);
   const closeConnectHere = useCallback(() => setConnectHere(false), []);
 
   // Bumped when a contact reconnects, so the new connection is picked up.
@@ -133,6 +138,7 @@ function Conversation({ id }: { id: string }) {
     : messages ?? [];
 
   if (conversation === undefined) return null;
+  if (conversation?.group) return <GroupView group={conversation.group} />;
   if (conversation === null) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center px-5">
@@ -214,7 +220,7 @@ function Conversation({ id }: { id: string }) {
       if (!service && !isContact) return;
       const name = safeName(file.name);
       if (file.size > MAX_FILE_BYTES) {
-        show(`${name} is over the 50 MB limit`, "warning");
+        show(`${name} is over the 500 MB limit`, "warning");
         continue;
       }
       const messageId = crypto.randomUUID();
@@ -392,6 +398,7 @@ function Conversation({ id }: { id: string }) {
         onStartAudioCall={() => call("audio")}
         callsDisabled={liveState !== "connected"}
         backTo="/chats"
+        onIntroduce={isContact ? () => setIntroducing(true) : undefined}
         onConnectHere={() => setConnectHere(true)}
         onRename={() => setRenaming(chatName(conversation))}
         onTogglePin={() => toggle("pinned")}
@@ -480,6 +487,19 @@ function Conversation({ id }: { id: string }) {
       />
 
       <ChatInviteDialog open={connectHere} conversationId={id} name={chatName(conversation)} onClose={closeConnectHere} />
+      <Dialog open={introducing} onClose={() => setIntroducing(false)} title={`Introduce ${chatName(conversation)} to…`} description="Both need to be online, and both must accept.">
+        {introducing && (
+          <PeoplePicker
+            exclude={contactId}
+            onPick={async (other) => {
+              const mine = await db.contacts.where("conversationId").equals(id).first();
+              const error = mine && (await introduce(mine, other));
+              show(error || "Introduction sent", error ? "warning" : "success");
+              setIntroducing(false);
+            }}
+          />
+        )}
+      </Dialog>
       <ForwardDialog message={forwarding} onClose={() => setForwarding(null)} />
       <Dialog open={renaming !== null} onClose={() => setRenaming(null)} title="Rename chat" description="Only you see this name.">
         <form

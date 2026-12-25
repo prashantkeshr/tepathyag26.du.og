@@ -7,6 +7,8 @@ import { isViewing, raiseAlert } from "@/services/alerts/alerts";
 import { db } from "@/services/storage/db";
 import type { WebRTCService } from "@/services/webrtc/WebRTCService";
 
+import { getGroupCall } from "./groupCall";
+
 const RING_MS = 40000;
 
 export interface Call {
@@ -20,6 +22,8 @@ export interface Call {
   cameraOn: boolean;
   /** Set while the screen is being sent in place of the camera. */
   screen?: MediaStream | null;
+  /** They are sharing theirs. */
+  remoteScreen?: boolean;
   speakerId?: string;
   /** When both sides' media was flowing. */
   startedAt?: number;
@@ -96,7 +100,7 @@ async function getMedia(kind: "video" | "audio") {
 /** Returns an error message, or nothing once it's ringing. */
 export async function startCall(conversationId: string, wanted: "video" | "audio"): Promise<string | void> {
   const peer = getConnection(conversationId);
-  if (call) return "You're already in a call";
+  if (call || getGroupCall()) return "You're already in a call";
   if (peer?.state !== "connected") return "Not connected";
   const { stream, error, kind } = await getMedia(wanted);
   if (!stream) return mediaFailureMessages[error ?? "unknown"];
@@ -168,22 +172,27 @@ export const setSpeaker = (speakerId: string) => update({ speakerId });
 function stopScreenShare() {
   if (!call?.screen) return;
   call.screen.getTracks().forEach((t) => t.stop());
-  const camera = call.local?.getVideoTracks()[0];
-  if (camera) service?.replaceTrack(camera);
+  service?.sendVideo(call.local?.getVideoTracks()[0] ?? null);
+  service?.sendExt({ type: "screen", on: false });
   update({ screen: null });
 }
 
 export async function toggleScreenShare() {
-  if (!call || call.kind !== "video" || call.status !== "active") return;
+  if (!call || call.status !== "active") return;
   if (call.screen) return stopScreenShare();
   const screen = await navigator.mediaDevices.getDisplayMedia({ video: true }).catch(() => null);
   const track = screen?.getVideoTracks()[0];
   if (!screen || !track) return;
   if (!call) return track.stop();
-  await service?.replaceTrack(track);
+  service?.sendExt({ type: "screen", on: true });
+  await service?.sendVideo(track);
   // The browser has its own "stop sharing" button.
   track.onended = stopScreenShare;
   update({ screen });
+}
+
+export function setRemoteScreen(peer: WebRTCService, on: boolean) {
+  if (service === peer) update({ remoteScreen: on });
 }
 
 export function toggleTrack(kind: "audio" | "video") {
@@ -199,7 +208,7 @@ export function attachCalls(conversationId: string, peer: WebRTCService) {
 
   peer.calls.on(({ action, video }) => {
     if (action === "invite") {
-      if (call) return peer.sendCallSignal("busy", false);
+      if (call || getGroupCall()) return peer.sendCallSignal("busy", false);
       service = peer;
       const kind = video ? "video" : "audio";
       set({ conversationId, direction: "in", kind, status: "ringing", local: null, remote: null, micOn: true, cameraOn: video });

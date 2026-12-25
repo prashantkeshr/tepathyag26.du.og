@@ -2,15 +2,18 @@
 
 State on 25 December 2026. "Server" means it can't be done well with a static site and direct device-to-device links.
 
-## Possible without a server, not built yet
+## Built without a server
 
-| Feature | Effort |
-|---|---|
-| Screen sharing from a voice call (works in video calls only) | Small |
-| Share a contact so two of your contacts connect to each other | Medium |
-| Resume interrupted file transfers, files over 50 MB | Medium to large |
-| Small group chats and calls, as a direct mesh | Large |
-| Status updates to online contacts | Medium |
+Screen sharing from voice calls, files up to 500 MB that resume, introductions, group chats and calls, and status updates.
+
+Their limits:
+
+- A group message reaches a member only while you are both online; yours waits and sends later.
+- Groups hold 8 people and group calls 4, because everyone sends to everyone.
+- Everyone has to be online when a group is made, and members can't be added afterwards.
+- Group messages have no reactions, editing or delete-for-everyone, and ticks mean sent or reached everyone.
+- A transfer resumes only if the receiving app stayed open.
+- A group call can be joined only while it rings.
 
 ## Needs a server
 
@@ -31,4 +34,4 @@ State on 25 December 2026. "Server" means it can't be done well with a static si
 
 ## Not yet verified on real hardware
 
-Connecting two separate devices, call audio and video, voice recording, camera and speaker switching, screen sharing, automatic reconnect after a phone sleeps, and system notifications.
+Connecting two separate devices, call audio and video, voice recording, camera and speaker switching, screen sharing, group calls, automatic reconnect after a phone sleeps, and system notifications.
