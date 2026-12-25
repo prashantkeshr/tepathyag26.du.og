@@ -2,7 +2,8 @@
 // and generates sitemap.xml, all from src/seo/routes.ts (the single source of
 // truth). Runs after `vite build`. Fails loudly if the template no longer
 // contains a tag we expect to rewrite, so SEO can't silently rot.
-import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, readdirSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { execSync } from "node:child_process";
 import { join } from "node:path";
 import { ROUTES, FAQ, SITE_URL, SITE_NAME } from "../src/seo/routes.ts";
@@ -162,6 +163,14 @@ ${indexable
 </urlset>
 `;
 writeFileSync(join(DIST, "sitemap.xml"), sitemap);
+
+// Tell the service worker which files to keep for offline use.
+const assets = readdirSync(join(DIST, "assets")).sort().map((f) => `/assets/${f}`);
+const version = createHash("sha256").update(assets.join() + template).digest("hex").slice(0, 10);
+let worker = readFileSync(join(DIST, "sw.js"), "utf8");
+worker = swap(worker, /const VERSION = "dev";/, `const VERSION = "${version}";`, "sw version");
+worker = swap(worker, /const ASSETS = \[\];/, `const ASSETS = ${JSON.stringify(assets)};`, "sw assets");
+writeFileSync(join(DIST, "sw.js"), worker);
 
 if (!existsSync(join(DIST, "sitemap.xml"))) throw new Error("sitemap.xml was not written");
 console.log(`postbuild-seo: prerendered top-level routes + 404.html, sitemap.xml with ${indexable.length} URLs (lastmod ${lastmod})`);

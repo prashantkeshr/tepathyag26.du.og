@@ -2,7 +2,7 @@
   "id": "/",
   "name": "Telepathy",
   "short_name": "Telepathy",
-  "description": "Meet someone new. Find something in common. Start a meaningful conversation — peer-to-peer, private, no account.",
+  "description": "Scan a QR code and chat, call and share files directly between devices. No account.",
   "lang": "en",
   "dir": "ltr",
   "start_url": "/",
@@ -19,8 +19,8 @@
     { "src": "/icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
-    { "name": "Create a private room", "short_name": "New room", "url": "/rooms/host", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
-    { "name": "Join a room", "short_name": "Join", "url": "/rooms/join", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Show my QR", "short_name": "My QR", "url": "/chats/new", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Chats", "short_name": "Chats", "url": "/chats", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
     { "name": "Discover people", "short_name": "Discover", "url": "/discover", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] }
   ]
 }

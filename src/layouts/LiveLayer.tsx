@@ -45,6 +45,18 @@ export function LiveLayer() {
     return silence;
   }, [ringing, muted]);
 
+  // A notification was tapped.
+  useEffect(() => {
+    const open = (e: MessageEvent) => typeof e.data?.openChat === "string" && navigate(`/chats/${e.data.openChat}`);
+    navigator.serviceWorker?.addEventListener("message", open);
+    return () => navigator.serviceWorker?.removeEventListener("message", open);
+  }, [navigate]);
+
+  // Shrunk so you can use the rest of the app during a call. Remembered per call.
+  const [miniFor, setMiniFor] = useState<string | null>(null);
+  const mini = !!call && miniFor === call.conversationId;
+  if (!call && miniFor) setMiniFor(null);
+
   const accept = async (audioOnly: boolean) => {
     const error = await acceptCall(audioOnly);
     if (error) show(error, "danger");
@@ -77,8 +89,25 @@ export function LiveLayer() {
       )}
 
       {call && !(call.direction === "in" && call.status === "ringing") && (
-        <div className="fixed inset-0 z-50 flex flex-col bg-black">
-          <CallPanel call={call} peerNickname={peer ? chatName(peer) : "Someone"} peerAvatar={peer?.peerAvatarDataUrl} onEndCall={() => endCall()} />
+        <div
+          className={
+            mini
+              ? "fixed bottom-24 right-3 z-50 flex h-48 w-36 flex-col overflow-hidden rounded-2xl border border-white/20 bg-black shadow-2xl sm:h-44 sm:w-64"
+              : "fixed inset-0 z-50 flex flex-col bg-black"
+          }
+        >
+          <CallPanel
+            call={call}
+            peerNickname={peer ? chatName(peer) : "Someone"}
+            peerAvatar={peer?.peerAvatarDataUrl}
+            onEndCall={() => endCall()}
+            compact={mini}
+            onMinimize={() => {
+              setMiniFor(call.conversationId);
+              navigate(`/chats/${call.conversationId}`);
+            }}
+            onExpand={() => setMiniFor(null)}
+          />
         </div>
       )}
     </>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Mic, MicOff, Video, VideoOff, PhoneOff, Phone, SwitchCamera, MonitorUp, MonitorOff, Settings2, Maximize2, Minimize2 } from "lucide-react";
+import { Mic, MicOff, Video, VideoOff, PhoneOff, Phone, SwitchCamera, MonitorUp, MonitorOff, Settings2, Maximize2, Minimize2, ChevronDown } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
 import { useDismiss } from "@/hooks/useDismiss";
 import { cn } from "@/utils/cn";
@@ -83,7 +83,23 @@ function Devices({ call, onClose }: { call: Call; onClose: () => void }) {
   );
 }
 
-export function CallPanel({ call, peerNickname, peerAvatar, onEndCall }: { call: Call; peerNickname: string; peerAvatar?: string; onEndCall: () => void }) {
+export function CallPanel({
+  call,
+  peerNickname,
+  peerAvatar,
+  onEndCall,
+  compact,
+  onMinimize,
+  onExpand,
+}: {
+  call: Call;
+  peerNickname: string;
+  peerAvatar?: string;
+  onEndCall: () => void;
+  compact: boolean;
+  onMinimize: () => void;
+  onExpand: () => void;
+}) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -116,13 +132,33 @@ export function CallPanel({ call, peerNickname, peerAvatar, onEndCall }: { call:
       {/* "Contain" shows the whole picture whatever shape the other device sends. */}
       {remote && <VideoEl stream={remote} sinkId={call.speakerId} className={showRemoteVideo ? cn("size-full", fill ? "object-cover" : "object-contain") : "hidden"} />}
 
+      {compact && (
+        <>
+          <button aria-label="Return to call" className="absolute inset-0 flex flex-col items-center justify-center gap-1 px-2 text-center" onClick={onExpand}>
+            <span className="max-w-full truncate rounded bg-black/50 px-2 text-sm font-semibold">{peerNickname}</span>
+            <span className="rounded bg-black/50 px-2 text-xs">{label}</span>
+          </button>
+          <button aria-label="End call" className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-red-600 p-2.5" onClick={onEndCall}>
+            <PhoneOff className="size-4" />
+          </button>
+        </>
+      )}
+
+      {!compact && (
+        <button aria-label="Minimise call" title="Back to chat" className={cn("absolute left-3 top-3 z-10 rounded-full bg-black/45 p-2.5 ring-1 ring-white/25", chrome)} onClick={onMinimize}>
+          <ChevronDown className="size-5" />
+        </button>
+      )}
+
+      {!compact && (
       <div className={cn("absolute inset-x-0 flex flex-col items-center gap-2 px-4 text-center", showRemoteVideo ? "top-5 drop-shadow-lg" : "top-[18%]", chrome)}>
         {!showRemoteVideo && <Avatar name={peerNickname} src={peerAvatar} size="xl" className="!size-32 !text-3xl" />}
         <p className="mt-2 text-xl font-semibold">{peerNickname}</p>
         <p className="text-sm text-white/70">{screen ? `${label} · sharing your screen` : label}</p>
       </div>
+      )}
 
-      {kind === "video" && local && (screen || cameraOn) && (
+      {!compact && kind === "video" && local && (screen || cameraOn) && (
         <div
           className={cn("absolute right-3 h-36 max-w-[45%] overflow-hidden rounded-2xl border border-white/20 bg-black shadow-lg transition-all sm:h-44", hidden ? "bottom-4" : "bottom-24")}
           style={{ aspectRatio: localShape }}
@@ -131,8 +167,9 @@ export function CallPanel({ call, peerNickname, peerAvatar, onEndCall }: { call:
         </div>
       )}
 
-      {devicesOpen && <Devices call={call} onClose={() => setDevicesOpen(false)} />}
+      {!compact && devicesOpen && <Devices call={call} onClose={() => setDevicesOpen(false)} />}
 
+      {!compact && (
       <div className={cn("absolute inset-x-0 bottom-0 flex flex-wrap items-center justify-center gap-1.5 px-2 pb-[calc(20px+env(safe-area-inset-bottom))] pt-4 sm:gap-4", chrome)}>
         {kind === "video" && (
           <>
@@ -164,6 +201,7 @@ export function CallPanel({ call, peerNickname, peerAvatar, onEndCall }: { call:
           <PhoneOff />
         </Round>
       </div>
+      )}
     </div>
   );
 }

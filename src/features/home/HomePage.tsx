@@ -12,6 +12,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { db } from "@/services/storage/db";
+import { FirstSteps } from "@/features/home/FirstSteps";
 import { ConnectHero } from "@/features/home/ConnectHero";
 import { Card, CardInteractive } from "@/components/ui/Card";
 import { Chip } from "@/components/ui/Chip";
@@ -73,6 +74,7 @@ export function HomePage() {
       </div>
 
       <div className="mx-auto max-w-5xl px-5 py-8 sm:px-8">
+        <FirstSteps />
         <ConnectHero />
         <h2 className="mb-3 text-sm font-semibold text-text-primary">Explore</h2>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">

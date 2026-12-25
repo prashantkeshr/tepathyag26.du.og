@@ -24,14 +24,20 @@ export const isViewing = (conversationId: string) =>
 export async function raiseAlert(alert: Alert) {
   if ((await db.conversations.get(alert.conversationId).catch(() => undefined))?.muted) return;
   if (document.hidden && "Notification" in window && Notification.permission === "granted") {
+    const body = alert.text.slice(0, 80);
+    // Phones only allow notifications through the service worker.
+    const worker = await navigator.serviceWorker?.getRegistration().catch(() => undefined);
     try {
-      const n = new Notification("Telepathy", { body: alert.text.slice(0, 80), tag: alert.conversationId });
-      n.onclick = () => {
-        window.focus();
-        listeners.forEach((l) => l({ ...alert, systemOnly: false }));
-      };
+      if (worker) await worker.showNotification("Telepathy", { body, tag: alert.conversationId, icon: "/icon-192.png" });
+      else {
+        const n = new Notification("Telepathy", { body, tag: alert.conversationId });
+        n.onclick = () => {
+          window.focus();
+          listeners.forEach((l) => l({ ...alert, systemOnly: false }));
+        };
+      }
     } catch {
-      // Some mobile browsers only allow notifications from a service worker.
+      // Not supported here; the in-app card below still shows.
     }
   }
   if (!alert.systemOnly && !isViewing(alert.conversationId)) listeners.forEach((l) => l(alert));
