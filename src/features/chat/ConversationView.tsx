@@ -11,7 +11,12 @@ import { ReportDialog } from "@/features/chat/components/ReportDialog";
 import { ContactStatus } from "@/features/chat/components/ContactStatus";
 import { startCall } from "@/services/calls/calls";
 import { SendPreview } from "@/features/chat/components/SendPreview";
-import { flushChanges } from "@/services/contacts/session";
+import { flushChanges, sendReadReceipts } from "@/services/contacts/session";
+import { ForwardDialog } from "@/features/chat/components/ForwardDialog";
+import { Dialog } from "@/components/ui/Dialog";
+import { Button } from "@/components/ui/Button";
+import { chatName } from "@/utils/chatName";
+import type { MessageRecord } from "@/services/storage/db";
 import { openInvite } from "@/features/connect/openInvite";
 import { inviteLink } from "@/features/connect/invite";
 import { dayLabel } from "@/utils/chatTime";
@@ -54,12 +59,20 @@ function Conversation({ id }: { id: string }) {
         .where("conversationId")
         .equals(id)
         .filter((m) => m.unread === true)
-        .modify({ unread: false });
+        .modify({ unread: false })
+        .then(() => {
+          const service = getConnection(id);
+          if (service?.state === "connected") sendReadReceipts(id, service);
+        });
     };
     markRead();
     document.addEventListener("visibilitychange", markRead);
     return () => document.removeEventListener("visibilitychange", markRead);
   }, [id, messages?.length]);
+
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [forwarding, setForwarding] = useState<MessageRecord | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
 
   // Bumped when a contact reconnects, so the new connection is picked up.
   const [connectionVersion, setConnectionVersion] = useState(0);
@@ -156,12 +169,40 @@ function Conversation({ id }: { id: string }) {
   const send = async () => {
     const text = value.trim();
     if (!text) return;
+    if (editingId) {
+      await db.messages.where("id").equals(editingId).modify((m) => {
+        if (m.deleted || m.text === text) return;
+        m.text = text;
+        m.edited = true;
+        m.sync = true;
+      });
+      shareChanges();
+      cancelEdit();
+      return;
+    }
     await sendText(text, isCode, replyToId ?? undefined);
     setValue("");
     setReplyToId(null);
     setIsCode(false);
     localStorage.removeItem(draftKey(id));
   };
+
+  const startEdit = (messageId: string) => {
+    setEditingId(messageId);
+    setReplyToId(null);
+    setValue(messageById.get(messageId)?.text ?? "");
+  };
+  const cancelEdit = () => {
+    setEditingId(null);
+    setValue("");
+  };
+  const toggleStar = (messageId: string) => db.messages.update(messageId, { starred: !messageById.get(messageId)?.starred });
+  const toggle = (key: "pinned" | "muted" | "archived") => db.conversations
+      .where("id")
+      .equals(id)
+      .modify((c) => {
+        c[key] = !c[key];
+      });
 
   const sendFiles = async (list: File[], voice = false) => {
     for (const file of list) {
@@ -315,14 +356,14 @@ function Conversation({ id }: { id: string }) {
         <div className="pointer-events-none absolute inset-2 z-50 flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-accent bg-bg/90">
           <Upload className="size-10 text-accent" />
           <p className="text-base font-semibold text-text-primary">
-            {canSendFiles ? `Drop to send to ${conversation.peerNickname}` : "Connect first to send files"}
+            {canSendFiles ? `Drop to send to ${chatName(conversation)}` : "Connect first to send files"}
           </p>
         </div>
       )}
       {staged.length > 0 && canSendFiles && (
         <SendPreview
           files={staged}
-          peerName={conversation.peerNickname}
+          peerName={chatName(conversation)}
           onChange={setStaged}
           onSend={async (files, caption) => {
             setStaged([]);
@@ -332,7 +373,7 @@ function Conversation({ id }: { id: string }) {
         />
       )}
       <ChatHeader
-        nickname={conversation.peerNickname}
+        nickname={chatName(conversation)}
         avatarDataUrl={conversation.peerAvatarDataUrl}
         sharedInterests={conversation.sharedInterests}
         connectionState={liveState ?? "closed"}
@@ -348,6 +389,13 @@ function Conversation({ id }: { id: string }) {
         onStartAudioCall={() => call("audio")}
         callsDisabled={liveState !== "connected"}
         backTo="/chats"
+        onRename={() => setRenaming(chatName(conversation))}
+        onTogglePin={() => toggle("pinned")}
+        onToggleMute={() => toggle("muted")}
+        onToggleArchive={() => toggle("archived")}
+        pinned={conversation.pinned}
+        muted={conversation.muted}
+        archived={conversation.archived}
       />
 
       <ContactStatus conversationId={id} connected={liveState === "connected"} />
@@ -376,7 +424,7 @@ function Conversation({ id }: { id: string }) {
         </div>
       )}
 
-      <div className="min-h-0 flex-1 overflow-y-auto bg-[radial-gradient(var(--color-border)_1px,transparent_1px)] px-3 py-2 [background-size:22px_22px] sm:px-6">
+      <div className="min-h-0 flex-1 overflow-y-auto chat-wallpaper px-3 py-2 sm:px-6">
         {visibleMessages.length === 0 ? (
           <EmptyState title={query ? "No matches" : "No messages yet"} />
         ) : (
@@ -399,6 +447,9 @@ function Conversation({ id }: { id: string }) {
                   onDelete={deleteMessage}
                   onReact={react}
                   onDeleteForAll={deleteForAll}
+                  onEdit={startEdit}
+                  onForward={(messageId) => setForwarding(messageById.get(messageId) ?? null)}
+                  onStar={toggleStar}
                 />
               </Fragment>
             );
@@ -416,11 +467,32 @@ function Conversation({ id }: { id: string }) {
         onSend={send}
         replyTo={replyToMessage}
         onShareInvite={shareInvite}
+        editing={editingId !== null}
+        onCancelEdit={cancelEdit}
         onCancelReply={() => setReplyToId(null)}
         isCode={isCode}
         onToggleCode={() => setIsCode((v) => !v)}
         onSendFiles={canSendFiles ? (files, voice) => (voice ? sendFiles(files, true) : stage(files)) : undefined}
       />
+
+      <ForwardDialog message={forwarding} onClose={() => setForwarding(null)} />
+      <Dialog open={renaming !== null} onClose={() => setRenaming(null)} title="Rename chat" description="Only you see this name.">
+        <form
+          className="space-y-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            db.conversations.update(id, { alias: renaming?.trim() || undefined });
+            setRenaming(null);
+          }}
+        >
+          <input autoFocus value={renaming ?? ""} maxLength={40} onChange={(e) => setRenaming(e.target.value)} placeholder={conversation.peerNickname} aria-label="Chat name" className="w-full rounded-[var(--radius-md)] border border-border-strong bg-surface px-3 py-2 text-sm text-text-primary outline-none focus:border-accent" />
+          <div className="flex justify-end">
+            <Button type="submit" size="sm">
+              Save
+            </Button>
+          </div>
+        </form>
+      </Dialog>
 
       <ReportDialog
         open={reportOpen}

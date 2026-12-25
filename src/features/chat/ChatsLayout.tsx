@@ -3,21 +3,22 @@ import { useMatch, useNavigate, useOutlet, useParams } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
 import {
   MessageSquarePlus, Search, Check, CheckCheck, Clock, Camera, Mic, FileText, Phone, Video,
-  ArrowUpRight, ArrowDownLeft, Lock,
+  ArrowUpRight, ArrowDownLeft, Lock, Pin, BellOff,
 } from "lucide-react";
 import { db, type MessageRecord } from "@/services/storage/db";
 import { getConnection, onConnectionsChange } from "@/services/webrtc/activeConnections";
 import { Avatar } from "@/components/ui/Avatar";
 import { cn } from "@/utils/cn";
 import { clockTime, dayLabel } from "@/utils/chatTime";
+import { chatName } from "@/utils/chatName";
 
-type Tab = "all" | "unread" | "calls";
+type Tab = "all" | "unread" | "calls" | "starred" | "archived";
 
 const listTime = (ts: number) => (dayLabel(ts) === "Today" ? clockTime(ts) : dayLabel(ts));
 
 function Preview({ m }: { m: MessageRecord | undefined }) {
   if (!m) return <span>No messages yet</span>;
-  const Tick = m.sender === "me" && m.status ? (m.status === "delivered" ? CheckCheck : m.status === "sent" ? Check : Clock) : null;
+  const Tick = m.sender === "me" && m.status ? (m.status === "delivered" || m.status === "read" ? CheckCheck : m.status === "sent" ? Check : Clock) : null;
   const a = m.attachment;
   const Kind = m.call ? (m.call.video ? Video : Phone) : !a ? null : a.voice ? Mic : /^(image|video)\//.test(a.mime) ? Camera : FileText;
   return (
@@ -49,12 +50,13 @@ export function ChatsLayout() {
           last,
           unread: messages.filter((m) => m.unread).length,
           calls: messages.filter((m) => m.call),
+          messages,
           at: last?.createdAt ?? c.startedAt,
         };
       }),
     );
     const calls = rows.flatMap((r) => r.calls.map((m) => ({ ...m, who: r }))).sort((a, b) => b.createdAt - a.createdAt);
-    return { rows: rows.sort((a, b) => b.at - a.at), calls };
+    return { rows: rows.sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || b.at - a.at), calls };
   }, []);
 
   // Connection state lives outside React; re-read it periodically.
@@ -70,8 +72,19 @@ export function ChatsLayout() {
   }, []);
 
   const q = query.trim().toLowerCase();
-  const rows = (data?.rows ?? []).filter((r) => (tab !== "unread" || r.unread > 0) && r.peerNickname.toLowerCase().includes(q));
-  const calls = (data?.calls ?? []).filter((c) => c.who.peerNickname.toLowerCase().includes(q));
+  const rows = (data?.rows ?? []).filter(
+    (r) => (tab === "archived" ? r.archived : !r.archived) && (tab !== "unread" || r.unread > 0) && chatName(r).toLowerCase().includes(q),
+  );
+  const calls = (data?.calls ?? []).filter((c) => chatName(c.who).toLowerCase().includes(q));
+  // Searching also looks inside every chat; the Starred tab lists what you starred.
+  const found =
+    tab === "starred" || (tab === "all" && q)
+      ? (data?.rows ?? [])
+          .flatMap((r) => r.messages.map((m) => ({ ...m, who: r })))
+          .filter((m) => !m.deleted && (tab !== "starred" || m.starred) && m.text.toLowerCase().includes(q))
+          .sort((a, b) => b.createdAt - a.createdAt)
+          .slice(0, 100)
+      : [];
 
   return (
     <div className="flex h-full min-h-0">
@@ -86,8 +99,8 @@ export function ChatsLayout() {
           <Search className="size-4 text-text-tertiary" />
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search" aria-label="Search chats" className="min-w-0 flex-1 bg-transparent text-sm text-text-primary outline-none placeholder:text-text-tertiary" />
         </label>
-        <div className="flex gap-2 px-3 py-2">
-          {(["all", "unread", "calls"] as const).map((t) => (
+        <div className="flex shrink-0 gap-2 overflow-x-auto px-3 py-2">
+          {(["all", "unread", "calls", "starred", "archived"] as const).map((t) => (
             <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)} className={cn("rounded-full px-3 py-1 text-xs font-medium capitalize", tab === t ? "bg-accent-muted text-accent" : "bg-surface-2 text-text-secondary")}>
               {t}
             </button>
@@ -100,9 +113,9 @@ export function ChatsLayout() {
                 const Arrow = c.sender === "me" ? ArrowUpRight : ArrowDownLeft;
                 return (
                   <button key={c.id} onClick={() => navigate(`/chats/${c.conversationId}`)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-surface-2">
-                    <Avatar name={c.who.peerNickname} src={c.who.peerAvatarDataUrl} />
+                    <Avatar name={chatName(c.who)} src={c.who.peerAvatarDataUrl} />
                     <span className="min-w-0 flex-1">
-                      <span className={cn("block truncate text-sm font-medium", c.call!.outcome === "answered" ? "text-text-primary" : "text-danger")}>{c.who.peerNickname}</span>
+                      <span className={cn("block truncate text-sm font-medium", c.call!.outcome === "answered" ? "text-text-primary" : "text-danger")}>{chatName(c.who)}</span>
                       <span className="flex items-center gap-1 text-xs text-text-tertiary">
                         <Arrow className={cn("size-3.5", c.call!.outcome === "answered" ? "text-success" : "text-danger")} />
                         {listTime(c.createdAt)}
@@ -112,7 +125,7 @@ export function ChatsLayout() {
                   </button>
                 );
               })
-            : rows.map((r) => (
+            : tab === "starred" ? null : rows.map((r) => (
                 <button
                   key={r.id}
                   onClick={() => navigate(`/chats/${r.id}`)}
@@ -123,10 +136,14 @@ export function ChatsLayout() {
                     // A fresh key remounts the chat even if it is already open.
                     if (files.length) navigate(`/chats/${r.id}`, { state: { files } });
                   }} aria-current={r.id === openId || undefined} className={cn("flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-surface-2", r.id === openId && "bg-surface-2")}>
-                  <Avatar name={r.peerNickname} src={r.peerAvatarDataUrl} status={getConnection(r.id)?.state === "connected" ? "online" : undefined} />
+                  <Avatar name={chatName(r)} src={r.peerAvatarDataUrl} status={getConnection(r.id)?.state === "connected" ? "online" : undefined} />
                   <span className="min-w-0 flex-1 border-b border-border pb-2.5 -mb-2.5">
                     <span className="flex items-baseline gap-2">
-                      <span className="min-w-0 flex-1 truncate text-sm font-medium text-text-primary">{r.peerNickname}</span>
+                      <span className="min-w-0 flex-1 truncate text-sm font-medium text-text-primary">
+                        {chatName(r)}
+                        {r.pinned && <Pin className="ml-1.5 inline size-3 text-text-tertiary" aria-label="Pinned" />}
+                        {r.muted && <BellOff className="ml-1.5 inline size-3 text-text-tertiary" aria-label="Muted" />}
+                      </span>
                       <span className={cn("shrink-0 text-[11px]", r.unread ? "font-semibold text-accent" : "text-text-tertiary")}>{listTime(r.at)}</span>
                     </span>
                     <span className="flex items-center gap-2 text-[13px] text-text-tertiary">
@@ -140,9 +157,19 @@ export function ChatsLayout() {
                   </span>
                 </button>
               ))}
-          {data && (tab === "calls" ? calls : rows).length === 0 && (
+          {tab === "all" && q && found.length > 0 && <p className="px-4 pb-1 pt-3 text-xs font-medium uppercase text-text-tertiary">Messages</p>}
+          {found.map((m) => (
+            <button key={m.id} onClick={() => navigate(`/chats/${m.conversationId}`)} className="block w-full px-4 py-2.5 text-left hover:bg-surface-2">
+              <span className="flex items-baseline gap-2">
+                <span className="min-w-0 flex-1 truncate text-xs font-semibold text-accent">{chatName(m.who)}</span>
+                <span className="text-[11px] text-text-tertiary">{listTime(m.createdAt)}</span>
+              </span>
+              <span className="line-clamp-2 break-words text-[13px] text-text-secondary">{m.text}</span>
+            </button>
+          ))}
+          {data && found.length === 0 && (tab === "calls" ? calls : tab === "starred" ? found : rows).length === 0 && (
             <p className="px-6 py-10 text-center text-sm text-text-tertiary">
-              {q ? "No matches" : tab === "calls" ? "No calls yet" : tab === "unread" ? "No unread chats" : "No chats yet. Tap the new chat button to connect with someone."}
+              {q ? "No matches" : tab === "calls" ? "No calls yet" : tab === "starred" ? "No starred messages" : tab === "archived" ? "No archived chats" : tab === "unread" ? "No unread chats" : "No chats yet. Tap the new chat button to connect with someone."}
             </p>
           )}
         </div>

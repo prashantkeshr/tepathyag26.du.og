@@ -4,7 +4,7 @@ import { QrCode } from "@/features/connect/QrCode";
 import { inviteLink, readInvite } from "@/features/connect/invite";
 import { formatCode } from "@/services/signaling/crypto";
 import { useDismiss } from "@/hooks/useDismiss";
-import { Check, CheckCheck, Clock, AlertCircle, ChevronDown, Phone, Video } from "lucide-react";
+import { Check, CheckCheck, Clock, AlertCircle, ChevronDown, Phone, Video, Star } from "lucide-react";
 import { AttachmentView } from "./AttachmentView";
 import { cn } from "@/utils/cn";
 import { linkify } from "@/utils/linkify";
@@ -19,6 +19,9 @@ export function MessageBubble({
   onReply,
   onDelete,
   onDeleteForAll,
+  onEdit,
+  onForward,
+  onStar,
   onReact,
   progress,
   first = true,
@@ -31,6 +34,9 @@ export function MessageBubble({
   onReact: (id: string, emoji: string) => void;
   /** Absent where there is nobody to delete it for. */
   onDeleteForAll?: (id: string) => void;
+  onEdit?: (id: string) => void;
+  onForward?: (id: string) => void;
+  onStar?: (id: string) => void;
   /** First of a run from the same person: gets the pointed corner. */
   first?: boolean;
 }) {
@@ -87,6 +93,8 @@ export function MessageBubble({
           )}
 
           <span className="float-right ml-2 mt-1.5 flex items-center gap-1 text-[10px] leading-none text-text-secondary">
+            {message.starred && <Star className="size-3 fill-current" aria-label="Starred" />}
+            {message.edited && !message.deleted && <span>edited</span>}
             {clockTime(message.createdAt)}
             {isMe && !call && <DeliveryStatus status={message.status} progress={progress} />}
           </span>
@@ -115,6 +123,9 @@ export function MessageBubble({
             )}
             {!message.deleted && <MenuItem onClick={act(() => onReply(message.id))}>Reply</MenuItem>}
             {!message.deleted && !message.attachment && <MenuItem onClick={act(() => navigator.clipboard.writeText(message.text))}>Copy</MenuItem>}
+            {!message.deleted && isMe && !message.attachment && onEdit && <MenuItem onClick={act(() => onEdit(message.id))}>Edit</MenuItem>}
+            {!message.deleted && onForward && <MenuItem onClick={act(() => onForward(message.id))}>Forward</MenuItem>}
+            {!message.deleted && onStar && <MenuItem onClick={act(() => onStar(message.id))}>{message.starred ? "Unstar" : "Star"}</MenuItem>}
             {!message.deleted && isMe && onDeleteForAll && <MenuItem onClick={act(() => onDeleteForAll(message.id))}>Delete for everyone</MenuItem>}
             <MenuItem onClick={act(() => onDelete(message.id))}>Delete for me</MenuItem>
           </div>
@@ -159,10 +170,10 @@ function MenuItem({ onClick, children }: { onClick: () => void; children: string
 
 function DeliveryStatus({ status, progress }: { status: MessageRecord["status"]; progress?: number }) {
   if (!status) return null;
-  const label = { queued: "Waiting for them to connect", sending: "Sending", sent: "Sent", delivered: "Delivered", failed: "Not sent" }[status];
-  const Icon = { queued: Clock, sending: Clock, sent: Check, delivered: CheckCheck, failed: AlertCircle }[status];
+  const label = { queued: "Waiting for them to connect", sending: "Sending", sent: "Sent", delivered: "Delivered", read: "Read", failed: "Not sent" }[status];
+  const Icon = { queued: Clock, sending: Clock, sent: Check, delivered: CheckCheck, read: CheckCheck, failed: AlertCircle }[status];
   return (
-    <span className={cn("flex items-center gap-1", status === "failed" && "text-danger")} title={label}>
+    <span className={cn("flex items-center gap-1", status === "failed" && "text-danger", status === "read" && "text-accent")} title={label}>
       <Icon className="size-3.5" aria-label={label} />
       {status === "sending" && progress !== undefined && `${Math.round(progress * 100)}%`}
       {status === "failed" && label}

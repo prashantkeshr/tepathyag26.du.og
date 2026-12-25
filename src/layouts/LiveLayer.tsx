@@ -3,6 +3,9 @@ import { useNavigate } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useToast } from "@/components/ui/Toast";
 import { CallPanel, IncomingCallScreen } from "@/features/chat/components/CallPanel";
+import { ring, silence } from "@/services/calls/ringtone";
+import { getPref } from "@/utils/preferences";
+import { chatName } from "@/utils/chatName";
 import { db } from "@/services/storage/db";
 import { onAlert, type Alert } from "@/services/alerts/alerts";
 import { acceptCall, declineCall, endCall, getCall, subscribeCall } from "@/services/calls/calls";
@@ -23,7 +26,7 @@ export function LiveLayer() {
       onAlert(async (a) => {
         if (a.systemOnly) return;
         const conversation = await db.conversations.get(a.conversationId);
-        setAlert({ ...a, name: conversation?.peerNickname ?? "Someone" });
+        setAlert({ ...a, name: conversation ? chatName(conversation) : "Someone" });
       }),
     [],
   );
@@ -32,6 +35,15 @@ export function LiveLayer() {
     const timer = setTimeout(() => setAlert(null), 6000);
     return () => clearTimeout(timer);
   }, [alert]);
+
+  // Rings while a call is waiting to be answered, unless the chat is muted.
+  const ringing = call?.status === "ringing" ? call.direction : null;
+  const muted = !!peer?.muted;
+  useEffect(() => {
+    if (!ringing || muted || getPref("sounds", "on") !== "on") return;
+    ring(ringing === "in");
+    return silence;
+  }, [ringing, muted]);
 
   const accept = async (audioOnly: boolean) => {
     const error = await acceptCall(audioOnly);
@@ -55,7 +67,7 @@ export function LiveLayer() {
 
       {call && call.direction === "in" && call.status === "ringing" && (
         <IncomingCallScreen
-          peerNickname={peer?.peerNickname ?? "Someone"}
+          peerNickname={peer ? chatName(peer) : "Someone"}
           peerAvatar={peer?.peerAvatarDataUrl}
           kind={call.kind}
           onAccept={() => accept(false)}
@@ -66,7 +78,7 @@ export function LiveLayer() {
 
       {call && !(call.direction === "in" && call.status === "ringing") && (
         <div className="fixed inset-0 z-50 flex flex-col bg-black">
-          <CallPanel call={call} peerNickname={peer?.peerNickname ?? "Someone"} peerAvatar={peer?.peerAvatarDataUrl} onEndCall={() => endCall()} />
+          <CallPanel call={call} peerNickname={peer ? chatName(peer) : "Someone"} peerAvatar={peer?.peerAvatarDataUrl} onEndCall={() => endCall()} />
         </div>
       )}
     </>

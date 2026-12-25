@@ -6,16 +6,9 @@ State on 25 December 2026. "Server" means it can't be done well with a static si
 
 | Feature | Effort |
 |---|---|
-| Read receipts, with an off switch | Small |
-| Edit a sent message | Small |
-| Forward a message | Small |
-| Rename, pin, mute and archive chats | Small |
-| Ringtone and vibration for incoming calls | Small |
 | Screen sharing from a voice call (works in video calls only) | Small |
-| Starred messages, and search across all chats | Small to medium |
 | Share a contact so two of your contacts connect to each other | Medium |
 | Installable app that opens offline | Medium |
-| Wallpapers, accent colours, font size | Small to medium |
 | Resume interrupted file transfers, files over 50 MB | Medium to large |
 | Small group chats and calls, as a direct mesh | Large |
 | Status updates to online contacts | Medium |
@@ -33,9 +26,8 @@ State on 25 December 2026. "Server" means it can't be done well with a static si
 
 ## Design and theme
 
-- One accent colour. Offer a few, plus a high-contrast option.
+- No high-contrast theme.
 - Matching features still take space on Home although matching isn't live.
-- "Coming soon" rows in Settings add clutter.
 - No first-run guide.
 - Call screen has no minimise, so you can't read the chat during a call.
 - No full keyboard and screen-reader pass has been done.

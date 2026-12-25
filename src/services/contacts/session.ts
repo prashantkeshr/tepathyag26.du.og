@@ -5,6 +5,7 @@ import { isViewing, raiseAlert } from "@/services/alerts/alerts";
 import { attachCalls } from "@/services/calls/calls";
 import { parseIntroMessage, buildIntroMessage } from "@/services/webrtc/introMessage";
 import type { WebRTCService } from "@/services/webrtc/WebRTCService";
+import { getPref } from "@/utils/preferences";
 
 const bound = new WeakSet<WebRTCService>();
 
@@ -52,10 +53,27 @@ export async function flushChanges(conversationId: string, service: WebRTCServic
   for (const m of changed) {
     const mine = m.sender === "me";
     const target = mine ? m.id : m.remoteId;
-    const sent = !target || (m.deleted ? service.sendRemoval(target) : service.sendReaction(target, mine, m.reactions[0] ?? ""));
+    let sent = true;
+    if (target && m.deleted) sent = service.sendRemoval(target);
+    else if (target) {
+      if (mine && m.edited) sent = service.sendEdit(target, m.text);
+      sent = sent && service.sendReaction(target, mine, m.reactions[0] ?? "");
+    }
     if (!sent) return;
     await db.messages.update(m.id, { sync: false });
   }
+}
+
+/** Tells them which of their messages you've seen, unless you've turned that off. */
+export async function sendReadReceipts(conversationId: string, service: WebRTCService) {
+  const seen = await db.messages
+    .where("conversationId")
+    .equals(conversationId)
+    .filter((m) => m.sender === "peer" && !!m.remoteId && m.unread !== true && !m.readSent)
+    .toArray();
+  if (!seen.length) return;
+  if (getPref("receipts", "on") === "on" && !service.sendRead(seen.map((m) => m.remoteId!))) return;
+  await db.messages.where("id").anyOf(seen.map((m) => m.id)).modify({ readSent: true });
 }
 
 export async function flushOutbox(conversationId: string, service: WebRTCService) {
@@ -73,7 +91,7 @@ export async function flushOutbox(conversationId: string, service: WebRTCService
         return;
       }
       await db.messages.where("id").equals(m.id).modify((r) => {
-        if (r.status !== "delivered") r.status = "sent";
+        if (r.status !== "delivered" && r.status !== "read") r.status = "sent";
       });
     } catch {
       return; // connection dropped; the rest stays queued
@@ -112,7 +130,9 @@ export async function bindSession(conversationId: string, service: WebRTCService
     }).catch(() => console.warn("Couldn't store a received file; storage may be full"));
   });
   service.acks.on((id) => {
-    db.messages.update(id, { status: "delivered" });
+    db.messages.where("id").equals(id).modify((m) => {
+      if (m.status !== "read") m.status = "delivered";
+    });
   });
   service.reactions.on(({ target, mine, emoji }) => {
     // "Mine" is from their side: a message they wrote is the peer's here.
@@ -129,6 +149,21 @@ export async function bindSession(conversationId: string, service: WebRTCService
       delete m.attachment;
       delete m.peerReaction;
     });
+  });
+  service.edits.on(({ target, text }) => {
+    byAuthorId(conversationId, target, "peer").modify((m) => {
+      if (m.deleted || m.attachment || m.call) return;
+      m.text = text;
+      m.edited = true;
+    });
+  });
+  service.reads.on((ids) => {
+    db.messages
+      .where("id")
+      .anyOf(ids)
+      .modify((m) => {
+        if (m.conversationId === conversationId && m.sender === "me") m.status = "read";
+      });
   });
   attachCalls(conversationId, service);
 

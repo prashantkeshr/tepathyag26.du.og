@@ -22,6 +22,13 @@ export function ChatHeader({
   onBlock,
   onReport,
   onSearchToggle,
+  onRename,
+  onTogglePin,
+  onToggleMute,
+  onToggleArchive,
+  pinned,
+  muted,
+  archived,
   onStartVideoCall,
   onStartAudioCall,
   callsDisabled,
@@ -39,6 +46,13 @@ export function ChatHeader({
   onBlock?: () => void;
   onReport?: () => void;
   onSearchToggle?: () => void;
+  onRename?: () => void;
+  onTogglePin?: () => void;
+  onToggleMute?: () => void;
+  onToggleArchive?: () => void;
+  pinned?: boolean;
+  muted?: boolean;
+  archived?: boolean;
   onStartVideoCall?: () => void;
   onStartAudioCall?: () => void;
   callsDisabled?: boolean;
@@ -107,6 +121,10 @@ export function ChatHeader({
           {item("Search", onSearchToggle)}
           {item("Connect someone new", () => navigate("/chats/new"))}
           {item(saved ? "Remove from saved" : "Save chat", onToggleSave)}
+          {item("Rename", onRename)}
+          {item(pinned ? "Unpin" : "Pin to top", onTogglePin)}
+          {item(muted ? "Unmute" : "Mute", onToggleMute)}
+          {item(archived ? "Unarchive" : "Archive", onToggleArchive)}
           {item("Export chat", onExport)}
           {item("Report", onReport)}
           {item("Block", onBlock, true)}

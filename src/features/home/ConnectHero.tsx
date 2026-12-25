@@ -2,6 +2,7 @@ import { useNavigate } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
 import { QrCode, ScanLine, Keyboard, ChevronRight } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
+import { chatName } from "@/utils/chatName";
 import { db } from "@/services/storage/db";
 import type { ConnectMode } from "@/features/connect/ConnectPanel";
 
@@ -44,8 +45,8 @@ export function ConnectHero() {
         <div className="overflow-hidden rounded-2xl border border-border bg-surface">
           {recent.map((c) => (
             <button key={c.id} onClick={() => navigate(`/chats/${c.id}`)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-surface-2">
-              <Avatar name={c.peerNickname} src={c.peerAvatarDataUrl} size="sm" />
-              <span className="min-w-0 flex-1 truncate text-sm font-medium text-text-primary">{c.peerNickname}</span>
+              <Avatar name={chatName(c)} src={c.peerAvatarDataUrl} size="sm" />
+              <span className="min-w-0 flex-1 truncate text-sm font-medium text-text-primary">{chatName(c)}</span>
               <ChevronRight className="size-4 text-text-tertiary" />
             </button>
           ))}

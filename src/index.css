@@ -344,3 +344,33 @@ body {
   -webkit-background-clip: text;
   color: transparent;
 }
+
+/* ---------------------------------------------------------------------- */
+/* Personal look: accent, text size, chat wallpaper                       */
+/* ---------------------------------------------------------------------- */
+:root[data-accent="teal"] { --accent-base: #2dd4bf; --accent-ink: #0f766e; }
+:root[data-accent="green"] { --accent-base: #4ade80; --accent-ink: #15803d; }
+:root[data-accent="rose"] { --accent-base: #fb7185; --accent-ink: #be123c; }
+:root[data-accent="amber"] { --accent-base: #fbbf24; --accent-ink: #92400e; }
+
+:root:is([data-accent="teal"], [data-accent="green"], [data-accent="rose"], [data-accent="amber"]) {
+  --color-accent: var(--accent-base);
+  --color-accent-hover: color-mix(in srgb, var(--accent-base) 85%, white);
+  --color-accent-active: color-mix(in srgb, var(--accent-base) 85%, black);
+  --color-accent-muted: color-mix(in srgb, var(--accent-base) 14%, transparent);
+}
+/* Darker shades on light backgrounds, so text stays readable. */
+:root.light:is([data-accent="teal"], [data-accent="green"], [data-accent="rose"], [data-accent="amber"]) {
+  --color-accent: var(--accent-ink);
+  --color-accent-hover: color-mix(in srgb, var(--accent-ink) 85%, black);
+  --color-accent-muted: color-mix(in srgb, var(--accent-ink) 12%, transparent);
+  --color-text-on-accent: #ffffff;
+}
+
+:root[data-text-size="small"] { font-size: 93.75%; }
+:root[data-text-size="large"] { font-size: 112.5%; }
+
+.chat-wallpaper { background-image: radial-gradient(var(--color-border) 1px, transparent 1px); background-size: 22px 22px; }
+:root[data-wallpaper="plain"] .chat-wallpaper { background-image: none; }
+:root[data-wallpaper="tint"] .chat-wallpaper { background-image: linear-gradient(160deg, var(--color-accent-muted), transparent 70%); }
+:root[data-wallpaper="lines"] .chat-wallpaper { background-image: repeating-linear-gradient(45deg, transparent 0 18px, var(--color-border) 18px 19px); background-size: auto; }

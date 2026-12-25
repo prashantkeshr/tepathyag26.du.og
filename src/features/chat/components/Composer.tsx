@@ -23,6 +23,8 @@ export function Composer({
   disabledReason,
   onSendFiles,
   onShareInvite,
+  editing,
+  onCancelEdit,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -36,6 +38,8 @@ export function Composer({
   /** Present only while media can be sent or queued. */
   onSendFiles?: (files: File[], voice?: boolean) => void;
   onShareInvite?: () => void;
+  editing?: boolean;
+  onCancelEdit?: () => void;
 }) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const mediaRef = useRef<HTMLInputElement>(null);
@@ -44,7 +48,7 @@ export function Composer({
   const [panel, setPanel] = useState<"emoji" | "attach" | null>(null);
   const root = useDismiss<HTMLDivElement>(panel !== null, () => setPanel(null));
   const recorder = useVoiceRecorder((file) => onSendFiles?.([file], true));
-  const showMic = !!onSendFiles && !value.trim() && !recorder.recording;
+  const showMic = !editing && !!onSendFiles && !value.trim() && !recorder.recording;
 
   const send = () => {
     if (!value.trim()) return;
@@ -93,6 +97,14 @@ export function Composer({
             Replying to <span className="text-text-primary">{replyTo.attachment?.name ?? replyTo.text}</span>
           </p>
           <button aria-label="Cancel reply" className={icon} onClick={onCancelReply}>
+            <X className="size-4" />
+          </button>
+        </div>
+      )}
+      {editing && (
+        <div className="mb-2 flex items-center justify-between rounded-lg border-l-4 border-accent bg-surface-2 px-3 py-1.5">
+          <p className="text-xs font-medium text-accent">Editing message</p>
+          <button aria-label="Cancel editing" className={icon} onClick={onCancelEdit}>
             <X className="size-4" />
           </button>
         </div>

@@ -10,6 +10,7 @@ import { db } from "@/services/storage/db";
 import { startCall } from "@/services/calls/calls";
 import type { ConnectMode } from "@/features/connect/ConnectPanel";
 import { cn } from "@/utils/cn";
+import { chatName } from "@/utils/chatName";
 
 const actions: { mode: ConnectMode; icon: typeof QrCode; label: string }[] = [
   { mode: "show", icon: QrCode, label: "My QR" },
@@ -29,7 +30,7 @@ export function ContactsMenu({ className, children }: { className: string; child
     const chats = await db.conversations.bulkGet(saved.map((c) => c.conversationId));
     return chats.filter((c) => c !== undefined);
   }, [], []);
-  const sorted = [...contacts].sort((a, b) => Number(online.has(b.id)) - Number(online.has(a.id)) || a.peerNickname.localeCompare(b.peerNickname));
+  const sorted = [...contacts].sort((a, b) => Number(online.has(b.id)) - Number(online.has(a.id)) || chatName(a).localeCompare(chatName(b)));
 
   const go = (path: string, state?: unknown) => {
     setOpen(false);
@@ -69,16 +70,16 @@ export function ContactsMenu({ className, children }: { className: string; child
               {sorted.map((c) => (
                 <div key={c.id} className="flex items-center gap-1 px-2">
                   <button onClick={() => go(`/chats/${c.id}`)} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-surface-3">
-                    <Avatar name={c.peerNickname} src={c.peerAvatarDataUrl} size="sm" />
+                    <Avatar name={chatName(c)} src={c.peerAvatarDataUrl} size="sm" />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium text-text-primary">{c.peerNickname}</span>
+                      <span className="block truncate text-sm font-medium text-text-primary">{chatName(c)}</span>
                       <span className={cn("block text-xs", online.has(c.id) ? "text-success" : "text-text-tertiary")}>
                         {online.has(c.id) ? "online" : "offline"}
                       </span>
                     </span>
                   </button>
                   {(["video", "audio"] as const).map((kind) => (
-                    <button key={kind} aria-label={`${kind === "video" ? "Video" : "Voice"} call ${c.peerNickname}`} disabled={!online.has(c.id)} onClick={() => call(c.id, kind)} className="rounded-full p-2 text-text-secondary hover:bg-surface-3 disabled:opacity-30">
+                    <button key={kind} aria-label={`${kind === "video" ? "Video" : "Voice"} call ${chatName(c)}`} disabled={!online.has(c.id)} onClick={() => call(c.id, kind)} className="rounded-full p-2 text-text-secondary hover:bg-surface-3 disabled:opacity-30">
                       {kind === "video" ? <Video className="size-5" /> : <Phone className="size-5" />}
                     </button>
                   ))}

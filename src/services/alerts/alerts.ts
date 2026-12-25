@@ -1,3 +1,4 @@
+import { db } from "@/services/storage/db";
 /** Tells the user about something in a chat they aren't looking at: a system
  * notification if the app is in the background, otherwise an in-app card. */
 export interface Alert {
@@ -19,7 +20,9 @@ export function onAlert(listener: (a: Alert) => void) {
 export const isViewing = (conversationId: string) =>
   location.pathname === `/chats/${conversationId}` && !document.hidden;
 
-export function raiseAlert(alert: Alert) {
+/** Muted chats stay quiet: no pop-up and no notification. */
+export async function raiseAlert(alert: Alert) {
+  if ((await db.conversations.get(alert.conversationId).catch(() => undefined))?.muted) return;
   if (document.hidden && "Notification" in window && Notification.permission === "granted") {
     try {
       const n = new Notification("Telepathy", { body: alert.text.slice(0, 80), tag: alert.conversationId });

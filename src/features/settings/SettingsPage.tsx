@@ -4,20 +4,11 @@ import { useLiveQuery } from "dexie-react-hooks";
 import {
   Pencil,
   Palette,
-  MessageSquare,
-  Shield,
-  Video,
   Database,
-  Gauge,
-  Globe,
-  Accessibility,
-  SlidersHorizontal,
-  Stethoscope,
   Sun,
   Moon,
   Monitor,
   Trash2,
-  type LucideIcon,
 } from "lucide-react";
 import { db } from "@/services/storage/db";
 import { useTheme, type ThemePreference } from "@/services/theme/ThemeProvider";
@@ -30,25 +21,9 @@ import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { AlertSettings } from "@/features/settings/AlertSettings";
 import { BackupSettings } from "@/features/settings/BackupSettings";
+import { LookSettings } from "@/features/settings/LookSettings";
 import { RelaySettings } from "@/features/settings/RelaySettings";
 import { syncContacts } from "@/services/contacts/contacts";
-
-interface SettingsGroup {
-  icon: LucideIcon;
-  title: string;
-  ready: boolean;
-}
-
-const groups: SettingsGroup[] = [
-  { icon: MessageSquare, title: "Conversation", ready: false },
-  { icon: Shield, title: "Privacy", ready: false },
-  { icon: Video, title: "Media", ready: false },
-  { icon: Gauge, title: "Performance", ready: false },
-  { icon: Globe, title: "Language", ready: false },
-  { icon: Accessibility, title: "Accessibility", ready: false },
-  { icon: SlidersHorizontal, title: "Advanced", ready: false },
-  { icon: Stethoscope, title: "Diagnostics", ready: false },
-];
 
 function formatBytes(bytes: number) {
   if (bytes === 0) return "0 B";
@@ -135,6 +110,7 @@ export function SettingsPage() {
             {preference === "system" && <Monitor className="size-3.5" />}
             {preference === "system" ? "Follows your device setting" : `Always ${preference}`}
           </p>
+          <LookSettings />
         </Card>
 
         <Card className="p-4">
@@ -178,20 +154,6 @@ export function SettingsPage() {
 
         <RelaySettings />
 
-        <div>
-          <h2 className="mb-2 px-1 text-xs font-medium uppercase tracking-wide text-text-tertiary">
-            More settings
-          </h2>
-          <Card className="divide-y divide-border overflow-hidden">
-            {groups.map((group) => (
-              <div key={group.title} className="flex items-center gap-3 px-4 py-3">
-                <group.icon className="size-4 text-text-tertiary" />
-                <span className="flex-1 text-sm text-text-primary">{group.title}</span>
-                <span className="text-xs text-text-tertiary">Coming soon</span>
-              </div>
-            ))}
-          </Card>
-        </div>
       </div>
 
       <Dialog

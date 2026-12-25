@@ -47,6 +47,11 @@ export interface ConversationRecord {
   startedAt: number;
   endedAt?: number;
   savedAt?: number;
+  /** A name you chose for them. */
+  alias?: string;
+  pinned?: boolean;
+  muted?: boolean;
+  archived?: boolean;
 }
 
 export interface MessageRecord {
@@ -65,7 +70,11 @@ export interface MessageRecord {
   sync?: boolean;
   createdAt: number;
   /** Delivery state of my own messages; "sent" means handed to the channel. */
-  status?: "queued" | "sending" | "sent" | "delivered" | "failed";
+  status?: "queued" | "sending" | "sent" | "delivered" | "read" | "failed";
+  edited?: boolean;
+  starred?: boolean;
+  /** For received messages: the read receipt has been dealt with. */
+  readSent?: boolean;
   unread?: boolean;
   /** Set on the entry a finished call leaves in the chat. */
   call?: { video: boolean; outcome: "answered" | "missed" | "declined"; seconds: number };

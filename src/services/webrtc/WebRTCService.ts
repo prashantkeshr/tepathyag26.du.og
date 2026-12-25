@@ -16,6 +16,8 @@ type ControlMessage =
   | { marker: typeof CONTROL_MARKER; kind: "ack"; id: string }
   | { marker: typeof CONTROL_MARKER; kind: "react"; target: string; mine: boolean; emoji: string }
   | { marker: typeof CONTROL_MARKER; kind: "remove"; target: string }
+  | { marker: typeof CONTROL_MARKER; kind: "edit"; target: string; text: string }
+  | { marker: typeof CONTROL_MARKER; kind: "read"; ids: string[] }
   | { marker: typeof CONTROL_MARKER; kind: "contact"; secret: string };
 
 function isControlMessage(text: string): ControlMessage | null {
@@ -111,6 +113,8 @@ export class WebRTCService {
   /** Long-term secret offered by the other side, for reconnecting later. */
   readonly contacts = new Inbox<string>();
   private remoteStream: MediaStream | null = null;
+  readonly edits = new Inbox<{ target: string; text: string }>();
+  readonly reads = new Inbox<string[]>();
   readonly calls = new Inbox<{ action: CallAction; video: boolean }>();
 
   constructor() {
@@ -258,6 +262,18 @@ export class WebRTCService {
     return true;
   }
 
+  sendEdit(target: string, text: string): boolean {
+    if (this.channel?.readyState !== "open") return false;
+    this.sendControl({ marker: CONTROL_MARKER, kind: "edit", target, text });
+    return true;
+  }
+
+  sendRead(ids: string[]): boolean {
+    if (this.channel?.readyState !== "open") return false;
+    this.sendControl({ marker: CONTROL_MARKER, kind: "read", ids });
+    return true;
+  }
+
   sendContact(secret: string) {
     this.sendControl({ marker: CONTROL_MARKER, kind: "contact", secret });
   }
@@ -320,6 +336,14 @@ export class WebRTCService {
     }
     if (message.kind === "remove") {
       this.removals.emit(String(message.target));
+      return;
+    }
+    if (message.kind === "edit") {
+      this.edits.emit({ target: String(message.target), text: String(message.text) });
+      return;
+    }
+    if (message.kind === "read") {
+      if (Array.isArray(message.ids)) this.reads.emit(message.ids.map(String));
       return;
     }
     if (message.kind === "sdp") {
