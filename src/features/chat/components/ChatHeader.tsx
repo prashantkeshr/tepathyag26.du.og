@@ -22,6 +22,7 @@ export function ChatHeader({
   onBlock,
   onReport,
   onSearchToggle,
+  onConnectHere,
   onRename,
   onTogglePin,
   onToggleMute,
@@ -46,6 +47,7 @@ export function ChatHeader({
   onBlock?: () => void;
   onReport?: () => void;
   onSearchToggle?: () => void;
+  onConnectHere?: () => void;
   onRename?: () => void;
   onTogglePin?: () => void;
   onToggleMute?: () => void;
@@ -117,15 +119,18 @@ export function ChatHeader({
         </button>
       )}
       {menu && (
-        <div className="absolute right-2 top-full z-30 w-52 rounded-[var(--radius-md)] border border-border-strong bg-surface-2 py-1 shadow-xl">
+        <div className="absolute right-2 top-full z-30 max-h-[75dvh] w-60 overflow-y-auto rounded-[var(--radius-md)] border border-border-strong bg-surface-2 py-1 shadow-xl">
           {item("Search", onSearchToggle)}
-          {item("Connect someone new", () => navigate("/chats/new"))}
           {item(saved ? "Remove from saved" : "Save chat", onToggleSave)}
           {item("Rename", onRename)}
           {item(pinned ? "Unpin" : "Pin to top", onTogglePin)}
           {item(muted ? "Unmute" : "Mute", onToggleMute)}
           {item(archived ? "Unarchive" : "Archive", onToggleArchive)}
+          <p className="mt-1 border-t border-border px-4 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-text-tertiary">More</p>
+          {item("QR & link for this chat", onConnectHere)}
+          {item("Connect someone new", () => navigate("/chats/new"))}
           {item("Export chat", onExport)}
+          <div className="my-1 border-t border-border" />
           {item("Report", onReport)}
           {item("Block", onBlock, true)}
           {onDelete && (

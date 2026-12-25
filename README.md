@@ -84,6 +84,7 @@ It's designed as a serious alternative to old-style anonymous video-chat sites: 
 - Reactions and delete-for-everyone, screen sharing and device switching in calls, automatic reconnect, and invites you can send inside a chat.
 - Read receipts (can be turned off), edit, forward and star messages, search across chats, rename, pin, mute and archive chats, call ringing, and accent colour, text size and chat background choices.
 - Installable app that opens offline, calls that shrink to a floating window, and a short first-run guide.
+- Video-call previews you can drag, resize and swap, and a QR or link in each chat that reconnects someone into that same chat.
 - **Media sharing** — photos, videos, files (up to 50 MB) and voice messages over a dedicated data channel, chunked and SHA-256 verified, with delivery ticks. Received files are never opened automatically; SVG/HTML are download-only. *Not yet tested between two separate devices.*
 - Local-first storage on IndexedDB (Dexie) — profile, saved people, conversations, messages, and ideas persist on-device
 - Real, working Settings: theme control, live storage-usage inspector, one-click local data reset, profile editing

@@ -10,6 +10,8 @@ const LIFETIME_MS = 30 * 60 * 1000;
 export interface OpenInvite {
   code: string;
   phase: LinkPhase;
+  /** The chat it should join, when made from inside one. */
+  target?: string;
   /** Set once someone has joined and a screen is waiting to show the chat. */
   paired?: string;
 }
@@ -37,8 +39,8 @@ export function closeInvite() {
 }
 
 /** Returns the code that's waiting, making one if there is none. */
-export function openInvite(): string {
-  if (invite && !invite.paired) return invite.code;
+export function openInvite(target?: string): string {
+  if (invite && !invite.paired && invite.target === target) return invite.code;
   closeInvite();
   const code = generateCode();
   let abandoned = false;
@@ -56,6 +58,7 @@ export function openInvite(): string {
       }
     },
     (phase) => invite?.code === code && set({ ...invite, phase }),
+    target,
   );
   const timer = setTimeout(() => invite?.code === code && closeInvite(), LIFETIME_MS);
   cancel = () => {
@@ -64,6 +67,6 @@ export function openInvite(): string {
     clearTimeout(timer);
     stopped.then((stop) => stop()).catch(() => {});
   };
-  set({ code, phase: "reaching" });
+  set({ code, phase: "reaching", target });
   return code;
 }

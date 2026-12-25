@@ -25,7 +25,7 @@ const modes = [
 ] as const;
 
 /** How far pairing has got. */
-function Progress({ phase, role }: { phase: LinkPhase; role: "host" | "guest" }) {
+export function Progress({ phase, role }: { phase: LinkPhase; role: "host" | "guest" }) {
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setSlow(true), role === "guest" || phase === "found" ? 20000 : 90000);

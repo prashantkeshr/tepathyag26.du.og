@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Search, X, Upload } from "lucide-react";
@@ -12,6 +12,7 @@ import { ContactStatus } from "@/features/chat/components/ContactStatus";
 import { startCall } from "@/services/calls/calls";
 import { SendPreview } from "@/features/chat/components/SendPreview";
 import { flushChanges, sendReadReceipts } from "@/services/contacts/session";
+import { ChatInviteDialog } from "@/features/connect/ChatInviteDialog";
 import { ForwardDialog } from "@/features/chat/components/ForwardDialog";
 import { Dialog } from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/Button";
@@ -73,6 +74,8 @@ function Conversation({ id }: { id: string }) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [forwarding, setForwarding] = useState<MessageRecord | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [connectHere, setConnectHere] = useState(false);
+  const closeConnectHere = useCallback(() => setConnectHere(false), []);
 
   // Bumped when a contact reconnects, so the new connection is picked up.
   const [connectionVersion, setConnectionVersion] = useState(0);
@@ -389,6 +392,7 @@ function Conversation({ id }: { id: string }) {
         onStartAudioCall={() => call("audio")}
         callsDisabled={liveState !== "connected"}
         backTo="/chats"
+        onConnectHere={() => setConnectHere(true)}
         onRename={() => setRenaming(chatName(conversation))}
         onTogglePin={() => toggle("pinned")}
         onToggleMute={() => toggle("muted")}
@@ -475,6 +479,7 @@ function Conversation({ id }: { id: string }) {
         onSendFiles={canSendFiles ? (files, voice) => (voice ? sendFiles(files, true) : stage(files)) : undefined}
       />
 
+      <ChatInviteDialog open={connectHere} conversationId={id} name={chatName(conversation)} onClose={closeConnectHere} />
       <ForwardDialog message={forwarding} onClose={() => setForwarding(null)} />
       <Dialog open={renaming !== null} onClose={() => setRenaming(null)} title="Rename chat" description="Only you see this name.">
         <form

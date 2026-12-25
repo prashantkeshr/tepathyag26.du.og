@@ -110,6 +110,22 @@ async function conversationFor(peerId: string) {
   return (await db.contacts.get(peerId))?.conversationId ?? crypto.randomUUID();
 }
 
+/** A different device is joining a chat: unlink the old one, and never hand it
+ * messages that were written for the old one. */
+async function takeOver(conversationId: string, peerId: string) {
+  const old = (await db.contacts.where("conversationId").equals(conversationId).toArray()).filter((c) => c.id !== peerId);
+  if (!old.length) return;
+  await db.messages
+    .where("conversationId")
+    .equals(conversationId)
+    .modify((m) => {
+      if (m.sender !== "me") return;
+      if (m.status === "queued" || m.status === "sending" || m.status === "sent") m.status = "failed";
+      m.sync = false;
+    });
+  await db.contacts.bulkDelete(old.map((c) => c.id));
+}
+
 // Pairing again with a fresh code is itself a confirmation, so it re-pins.
 async function remember(peerId: string, secret: string, conversationId: string, service: WebRTCService) {
   held.delete(peerId);
@@ -126,6 +142,8 @@ export async function pair(
   role: "host" | "guest",
   onPaired: (conversationId: string) => void,
   onPhase?: (phase: LinkPhase) => void,
+  /** Put them into this chat instead of their usual or a new one. */
+  target?: string,
 ): Promise<() => void> {
   const stop = await linkPeer({
     secret: `pair/${code}`,
@@ -134,7 +152,8 @@ export async function pair(
     accept: async (peerId) => !(await isBlocked(peerId)),
     onConnected: async (service, peerId) => {
       stop();
-      const conversationId = await conversationFor(peerId);
+      const conversationId = target ?? (await conversationFor(peerId));
+      if (target) await takeOver(target, peerId);
       if (role === "guest") {
         service.contacts.on((secret) => remember(peerId, secret, conversationId, service));
       }

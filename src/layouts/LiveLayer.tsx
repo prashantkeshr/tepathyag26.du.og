@@ -6,6 +6,7 @@ import { CallPanel, IncomingCallScreen } from "@/features/chat/components/CallPa
 import { ring, silence } from "@/services/calls/ringtone";
 import { getPref } from "@/utils/preferences";
 import { chatName } from "@/utils/chatName";
+import { FloatingTile } from "@/features/chat/components/FloatingTile";
 import { db } from "@/services/storage/db";
 import { onAlert, type Alert } from "@/services/alerts/alerts";
 import { acceptCall, declineCall, endCall, getCall, subscribeCall } from "@/services/calls/calls";
@@ -89,13 +90,10 @@ export function LiveLayer() {
       )}
 
       {call && !(call.direction === "in" && call.status === "ringing") && (
-        <div
-          className={
-            mini
-              ? "fixed bottom-24 right-3 z-50 flex h-48 w-36 flex-col overflow-hidden rounded-2xl border border-white/20 bg-black shadow-2xl sm:h-44 sm:w-64"
-              : "fixed inset-0 z-50 flex flex-col bg-black"
-          }
-        >
+        /* While minimised only the small window catches taps. */
+        <div className={mini ? "pointer-events-none fixed inset-0 z-50" : "fixed inset-0 z-50 bg-black"}>
+          <FloatingTile floating={mini} ratio={3 / 4} storeKey="tile-mini" initial={{ x: "right", y: "bottom", size: 0.26 }} bottomInset={84} tapLabel="Call window">
+            <div className="flex size-full flex-col">
           <CallPanel
             call={call}
             peerNickname={peer ? chatName(peer) : "Someone"}
@@ -108,6 +106,8 @@ export function LiveLayer() {
             }}
             onExpand={() => setMiniFor(null)}
           />
+            </div>
+          </FloatingTile>
         </div>
       )}
     </>
