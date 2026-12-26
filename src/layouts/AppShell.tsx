@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "@/services/storage/db";
+import { keepData } from "@/services/storage/persist";
 import { readInvite } from "@/features/connect/invite";
 import { reconnectContacts, syncContacts } from "@/services/contacts/contacts";
 import { LiveLayer } from "@/layouts/LiveLayer";
@@ -40,6 +41,9 @@ export function AppShell() {
   useEffect(() => {
     if (!profileCheck.exists) return;
     syncContacts();
+    db.contacts.count().then((n) => {
+      if (n) keepData();
+    });
     const wake = () => !document.hidden && navigator.onLine && reconnectContacts();
     window.addEventListener("online", wake);
     window.addEventListener("pageshow", wake);

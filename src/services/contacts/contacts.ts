@@ -4,6 +4,7 @@ import type { ExtBody, WebRTCService } from "@/services/webrtc/WebRTCService";
 import { generateCode } from "@/services/signaling/crypto";
 import { deviceId } from "./identity";
 import { linkPeer, type LinkPhase } from "./link";
+import { keepData } from "@/services/storage/persist";
 import { bindSession } from "./session";
 import { getCall } from "@/services/calls/calls";
 import { getGroupCall } from "@/services/calls/groupCall";
@@ -162,6 +163,8 @@ async function remember(peerId: string, secret: string, conversationId: string, 
   const { remote } = service.fingerprints();
   // One chat, one device: whatever was linked to this chat before is dropped.
   await db.contacts.where("conversationId").equals(conversationId).filter((c) => c.id !== peerId).delete();
+  // Asked here too, because pairing follows a tap, which some browsers require.
+  keepData();
   await db.contacts.put({ id: peerId, secret, conversationId, addedAt: Date.now(), fingerprint: remote });
   await syncContacts();
 }

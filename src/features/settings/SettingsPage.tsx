@@ -1,3 +1,4 @@
+import { isKept, keepData } from "@/services/storage/persist";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -38,6 +39,10 @@ export function SettingsPage() {
   const profile = useLiveQuery(() => db.profile.get("local"), []);
   const { preference, setPreference } = useTheme();
   const { show } = useToast();
+  const [kept, setKept] = useState(false);
+  useEffect(() => {
+    isKept().then(setKept);
+  }, []);
   const [usage, setUsage] = useState<{ usage: number; quota: number } | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [counts, setCounts] = useState({ savedPeople: 0, conversations: 0, ideas: 0 });
@@ -120,6 +125,14 @@ export function SettingsPage() {
             <Database className="size-4 text-text-tertiary" />
             <h2 className="text-sm font-semibold text-text-primary">Storage</h2>
           </div>
+          <p className="mb-1 text-sm text-text-secondary">
+            {kept ? "Protected: your browser won't clear chats to free space." : "Not protected: your browser may clear chats if space runs low. Installing the app usually helps."}
+          </p>
+          {!kept && (
+            <Button size="sm" variant="outline" className="mb-3" onClick={() => keepData().then((ok) => (ok ? setKept(true) : show("Your browser didn't allow it. Try installing the app.", "warning")))}>
+              Protect my data
+            </Button>
+          )}
           {usage && (
             <p className="mb-3 text-sm text-text-secondary">
               {formatBytes(usage.usage)} used

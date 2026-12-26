@@ -1,3 +1,5 @@
+import { watchForUpdates } from "./update";
+
 /** The browser offers installation once, early; keep the offer for Settings. */
 interface InstallPrompt extends Event {
   prompt(): Promise<void>;
@@ -18,7 +20,7 @@ export function setUpApp() {
     changed();
   });
   if (import.meta.env.PROD && "serviceWorker" in navigator) {
-    window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
+    window.addEventListener("load", () => watchForUpdates().catch(() => {}));
   }
 }
 

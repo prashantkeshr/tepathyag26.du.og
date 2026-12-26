@@ -103,6 +103,9 @@ export async function flushOutbox(conversationId: string, service: WebRTCService
   }
 }
 
+const couldNotSave = (conversationId: string) =>
+  raiseAlert({ conversationId, text: "Couldn't save a message from them. Free up space and they'll send it again." });
+
 /** A saved contact keeps the name and photo you accepted them with. A change
  * on their side is only offered. */
 async function applyIntro(conversationId: string, intro: IntroMessage, own: string[]) {
@@ -136,17 +139,25 @@ export async function bindSession(conversationId: string, service: WebRTCService
     applyIntro(conversationId, intro, profile?.interests ?? []);
   });
   service.chats.on((chat) => {
-    addIncoming({ conversationId, remoteId: chat.id, text: chat.text, isCode: chat.isCode });
+    addIncoming({ conversationId, remoteId: chat.id, text: chat.text, isCode: chat.isCode }).then(
+      () => service.sendAck(chat.id),
+      () => couldNotSave(conversationId),
+    );
   });
   service.files.on(async ({ id, name, mime, size, voice, blob, group }) => {
     if (group) {
       const from = await db.contacts.where("conversationId").equals(conversationId).first();
-      if (from) {
-        await receiveGroupMessage(from.id, group, {
-          remoteId: id,
-          text: voice ? "Voice message" : name,
-          attachment: { name, mime, size, voice, blob },
-        });
+      try {
+        if (from) {
+          await receiveGroupMessage(from.id, group, {
+            remoteId: id,
+            text: voice ? "Voice message" : name,
+            attachment: { name, mime, size, voice, blob },
+          });
+        }
+        service.sendAck(id);
+      } catch {
+        couldNotSave(conversationId);
       }
       return;
     }
@@ -155,7 +166,10 @@ export async function bindSession(conversationId: string, service: WebRTCService
       remoteId: id,
       text: voice ? "Voice message" : name,
       attachment: { name, mime, size, voice, blob },
-    }).catch(() => console.warn("Couldn't store a received file; storage may be full"));
+    }).then(
+      () => service.sendAck(id),
+      () => couldNotSave(conversationId),
+    );
   });
   service.acks.on(async (id) => {
     const from = await db.contacts.where("conversationId").equals(conversationId).first();

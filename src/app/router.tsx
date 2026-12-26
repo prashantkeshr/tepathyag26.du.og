@@ -1,4 +1,5 @@
 import { createBrowserRouter } from "react-router-dom";
+import { Recovery } from "@/components/AppHealth";
 import { AppShell } from "@/layouts/AppShell";
 import { SeoManager } from "@/seo/SeoManager";
 import { AboutPage } from "@/features/about/AboutPage";
@@ -21,6 +22,7 @@ import { NotFoundPage } from "@/features/not-found/NotFoundPage";
 export const router = createBrowserRouter([
   {
     element: <SeoManager />,
+    errorElement: <Recovery />,
     children: [
   { path: "/onboarding", element: <OnboardingPage /> },
   {

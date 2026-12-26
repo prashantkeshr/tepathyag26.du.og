@@ -231,8 +231,12 @@ export class WebRTCService {
     this.fileChannel = channel;
     receiveFiles(channel, (file) => {
       this.files.emit(file);
-      this.sendControl({ marker: CONTROL_MARKER, kind: "ack", id: file.id });
     });
+  }
+
+  /** Call once what they sent is safely stored; until then they keep it. */
+  sendAck(id: string) {
+    this.sendControl({ marker: CONTROL_MARKER, kind: "ack", id });
   }
 
   /** Returns false when there's no open channel to send on. */
@@ -370,7 +374,6 @@ export class WebRTCService {
     }
     if (message.kind === "chat") {
       this.chats.emit({ id: String(message.id), text: String(message.text), isCode: message.isCode === true });
-      this.sendControl({ marker: CONTROL_MARKER, kind: "ack", id: message.id });
       return;
     }
     if (message.kind === "contact") {

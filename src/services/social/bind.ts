@@ -1,6 +1,7 @@
 /** Routes the newer kinds of traffic on a connection. Called once per connection. */
 import { db } from "@/services/storage/db";
 import { onGroupCallSignal } from "@/services/calls/groupCall";
+import { raiseAlert } from "@/services/alerts/alerts";
 import { receiveHistory } from "@/services/contacts/history";
 import { receiveStatus, sendMyStatuses } from "./status";
 import { deliverTo, receiveSocial } from "./groups";
@@ -15,7 +16,12 @@ export async function bindSocial(conversationId: string, service: WebRTCService)
     if (body.type === "history") await receiveHistory(conversationId, body);
     else if (body.type === "status" || body.type === "status-remove") await receiveStatus(from.id, body);
     else if (body.type === "gcall") await onGroupCallSignal(from.id, body, service);
-    else await receiveSocial(from, conversationId, body, service);
+    else {
+      // An unsaved group message isn't acknowledged, so it is sent again.
+      await receiveSocial(from, conversationId, body, service).catch(() =>
+        raiseAlert({ conversationId, text: "Couldn't save something they sent. Free up space." }),
+      );
+    }
   });
   const me = await contact();
   if (!me) return;
