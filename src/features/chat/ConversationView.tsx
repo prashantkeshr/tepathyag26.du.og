@@ -399,6 +399,7 @@ function Conversation({ id }: { id: string }) {
         callsDisabled={liveState !== "connected"}
         backTo="/chats"
         onIntroduce={isContact ? () => setIntroducing(true) : undefined}
+        refreshId={isContact ? id : undefined}
         onConnectHere={() => setConnectHere(true)}
         onRename={() => setRenaming(chatName(conversation))}
         onTogglePin={() => toggle("pinned")}

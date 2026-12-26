@@ -4,6 +4,7 @@ import { QrCode, ScanLine, Keyboard, ChevronRight } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
 import { chatName } from "@/utils/chatName";
 import { db } from "@/services/storage/db";
+import { RefreshButton } from "@/features/connect/RefreshButton";
 import type { ConnectMode } from "@/features/connect/ConnectPanel";
 
 const actions: { mode: ConnectMode; icon: typeof QrCode; title: string; text: string }[] = [
@@ -43,6 +44,10 @@ export function ConnectHero() {
 
       {recent.length > 0 && (
         <div className="overflow-hidden rounded-2xl border border-border bg-surface">
+          <div className="flex items-center justify-between border-b border-border px-4 py-1">
+            <p className="text-xs font-medium uppercase tracking-wide text-text-tertiary">Recent chats</p>
+            <RefreshButton />
+          </div>
           {recent.map((c) => (
             <button key={c.id} onClick={() => navigate(`/chats/${c.id}`)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-surface-2">
               <Avatar name={chatName(c)} src={c.peerAvatarDataUrl} size="sm" />

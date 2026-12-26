@@ -5,6 +5,8 @@ import { generateCode } from "@/services/signaling/crypto";
 import { deviceId } from "./identity";
 import { linkPeer, type LinkPhase } from "./link";
 import { bindSession } from "./session";
+import { getCall } from "@/services/calls/calls";
+import { getGroupCall } from "@/services/calls/groupCall";
 import { safetyCode } from "./certificate";
 import { askApproval, setWaitingCode, type Decision } from "./requests";
 import { expectHistory, sendHistory } from "./history";
@@ -95,6 +97,30 @@ export async function reconnectContacts(force = false) {
     link.stop.then((stop) => stop());
   }
   await syncContacts();
+}
+
+const WAIT_MS = 9000;
+
+/** What the refresh buttons do. Asking for one chat rebuilds its connection even
+ * if it looks alive, which clears one that has silently died. */
+export async function refreshContacts(conversationId?: string): Promise<{ online: number; total: number }> {
+  const wanted = (await db.contacts.toArray()).filter((c) => !conversationId || c.conversationId === conversationId);
+  // Never pull the connection out from under a call.
+  if (conversationId && getCall()?.conversationId !== conversationId && !getGroupCall()) {
+    for (const c of wanted) {
+      const service = getConnection(c.conversationId);
+      if (service?.state !== "connected") continue;
+      // Tell them too, or they may keep holding the old one.
+      service.sendExt({ type: "renew" });
+      setTimeout(() => removeConnection(c.conversationId), 200);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 400));
+  }
+  await reconnectContacts(true);
+  const online = () => wanted.filter((c) => getConnection(c.conversationId)?.state === "connected").length;
+  const until = Date.now() + WAIT_MS;
+  while (online() < wanted.length && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, 300));
+  return { online: online(), total: wanted.length };
 }
 
 export async function removeContact(conversationId: string, block = false) {

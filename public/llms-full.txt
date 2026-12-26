@@ -20,6 +20,7 @@ Telepathy is built around conversations that start from something in common — 
 - Video-call previews you can drag, resize and swap, and a QR or link in each chat that reconnects someone into that same chat.
 - Group chats (up to 8) and group calls (up to 4) over direct connections, introductions between your contacts, 24-hour status updates, files up to 500 MB that resume after a dropped connection, and screen sharing from voice calls. Tested between separate browser profiles on one computer, not yet between separate devices.
 - Nobody is added without your approval, each chat stays locked to one device, and saved names and photos change only if you accept the change. Someone who cleared their browser or changed phone can be approved back into their chat with recent messages.
+- Refresh buttons in chats, the chat list, contacts and home to reconnect at once, plus paste-to-connect.
 - Voice and video calls added to an already-connected chat. Camera and microphone are only requested when the user clicks a call button.
 - Local profile with a per-field privacy "Conversation Passport"; discovery filters (interests, language, intent); locally generated conversation starters (no AI, no network call).
 

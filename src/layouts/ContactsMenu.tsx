@@ -1,3 +1,4 @@
+import { RefreshButton } from "@/features/connect/RefreshButton";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -64,7 +65,10 @@ export function ContactsMenu({ className, children }: { className: string; child
                 </button>
               ))}
             </div>
-            <p className="px-4 pb-1 pt-4 text-xs font-medium uppercase tracking-wide text-text-tertiary">Contacts</p>
+            <div className="flex items-center justify-between px-4 pt-3">
+              <p className="text-xs font-medium uppercase tracking-wide text-text-tertiary">Contacts</p>
+              <RefreshButton />
+            </div>
             <div className="min-h-0 overflow-y-auto pb-3">
               {sorted.length === 0 && <p className="px-4 py-2 text-[13px] text-text-secondary">People you connect with appear here.</p>}
               {sorted.map((c) => (

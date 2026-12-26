@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useNavigate } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
-import { QrCode as QrIcon, ScanLine, Keyboard, Copy, Share2, Check } from "lucide-react";
+import { QrCode as QrIcon, ScanLine, Keyboard, Copy, Share2, Check, ClipboardPaste } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Spinner } from "@/components/ui/Spinner";
@@ -97,6 +97,22 @@ function MyCode() {
     openInvite();
   }, []);
   useEffect(() => {
+    // Keeps the screen on while they are pointing a camera at it.
+    let lock: WakeLockSentinel | undefined;
+    let gone = false;
+    navigator.wakeLock?.request("screen").then(
+      (l) => {
+        if (gone) l.release();
+        else lock = l;
+      },
+      () => {},
+    );
+    return () => {
+      gone = true;
+      lock?.release();
+    };
+  }, []);
+  useEffect(() => {
     if (!invite?.paired) return;
     navigate(`/chats/${invite.paired}`);
     closeInvite();
@@ -189,6 +205,13 @@ export function ConnectPanel({ initialMode = "show", invite }: { initialMode?: C
   // An opened link waits for a tap: merely following it shouldn't connect you.
   const [joining, setJoining] = useState<string | null>(null);
   const parsed = readInvite(input);
+  const { show } = useToast();
+  const paste = async () => {
+    const code = readInvite(await navigator.clipboard.readText().catch(() => ""));
+    if (!code) return show("Nothing to paste. Copy their code or link first.", "warning");
+    setInput(formatCode(code));
+    setJoining(code);
+  };
 
   if (hasProfile === undefined) return null;
   if (!hasProfile) {
@@ -249,6 +272,14 @@ export function ConnectPanel({ initialMode = "show", invite }: { initialMode?: C
             autoFocus
             value={input}
             onChange={(e) => setInput(e.target.value)}
+            // A pasted code or link connects without another tap.
+            onPaste={(e) => {
+              const code = readInvite(e.clipboardData.getData("text"));
+              if (!code) return;
+              e.preventDefault();
+              setInput(formatCode(code));
+              setJoining(code);
+            }}
             placeholder="Code or invite link"
             aria-label="Code or invite link"
             autoCapitalize="characters"
@@ -257,6 +288,11 @@ export function ConnectPanel({ initialMode = "show", invite }: { initialMode?: C
           <Button type="submit" className="w-full" disabled={!parsed}>
             Connect
           </Button>
+          {!invite && !!navigator.clipboard?.readText && (
+            <Button type="button" variant="outline" className="w-full" iconLeft={<ClipboardPaste />} onClick={paste}>
+              Paste and connect
+            </Button>
+          )}
         </form>
       )}
 

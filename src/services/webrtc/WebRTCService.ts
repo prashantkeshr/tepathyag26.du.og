@@ -403,6 +403,8 @@ export class WebRTCService {
         if (!this.remoteScreenId) this.setRemoteScreen(null);
         return;
       }
+      // They are rebuilding the connection; let go of this one at once.
+      if (message.body?.type === "renew") return this.close();
       if (message.body && typeof message.body.type === "string") this.ext.emit(message.body);
       return;
     }

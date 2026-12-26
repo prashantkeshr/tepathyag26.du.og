@@ -10,6 +10,7 @@ import { getConnection, onConnectionsChange } from "@/services/webrtc/activeConn
 import { Avatar } from "@/components/ui/Avatar";
 import { cn } from "@/utils/cn";
 import { clockTime, dayLabel } from "@/utils/chatTime";
+import { RefreshButton } from "@/features/connect/RefreshButton";
 import { NewGroupDialog } from "@/features/social/NewGroupDialog";
 import { StatusPanel } from "@/features/social/StatusPanel";
 import { chatName } from "@/utils/chatName";
@@ -94,7 +95,8 @@ export function ChatsLayout() {
       <section aria-label="Chat list" className={cn("min-h-0 w-full flex-col border-r border-border lg:flex lg:w-[360px] lg:shrink-0", onList ? "flex" : "hidden")}>
         <div className="flex items-center justify-between px-4 pb-2 pt-4">
           <h1 className="text-xl font-bold text-text-primary">Chats</h1>
-          <button aria-label="New group" title="New group" className="ml-auto rounded-full p-2 text-text-secondary hover:bg-surface-2 hover:text-text-primary" onClick={() => setNewGroup(true)}>
+          <RefreshButton className="ml-auto" />
+          <button aria-label="New group" title="New group" className="rounded-full p-2 text-text-secondary hover:bg-surface-2 hover:text-text-primary" onClick={() => setNewGroup(true)}>
             <Users className="size-5" />
           </button>
           <button aria-label="New chat" title="New chat" className="rounded-full p-2 text-text-secondary hover:bg-surface-2 hover:text-text-primary" onClick={() => navigate("/chats/new")}>

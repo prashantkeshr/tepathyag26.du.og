@@ -87,6 +87,7 @@ It's designed as a serious alternative to old-style anonymous video-chat sites: 
 - Video-call previews you can drag, resize and swap, and a QR or link in each chat that reconnects someone into that same chat.
 - **Groups, introductions and status** — group chats (up to 8) and group calls (up to 4) as a direct mesh, introduce two contacts to each other, 24-hour status updates, resumable transfers and screen sharing from voice calls. *Tested between separate browser profiles on one computer, not yet between separate devices.*
 - **Approved contacts only** — a request has to be accepted, with a matching safety code; a chat belongs to one device; names and photos are fixed until you accept a change; recent messages can be sent back to someone you approve again.
+- **Quick reconnect** — refresh buttons in chats, the chat list, contacts and home to reconnect at once, plus paste-to-connect.
 - **Media sharing** — photos, videos, files (up to 500 MB) and voice messages over a dedicated data channel, chunked and SHA-256 verified, with delivery ticks. Received files are never opened automatically; SVG/HTML are download-only. *Not yet tested between two separate devices.*
 - Local-first storage on IndexedDB (Dexie) — profile, saved people, conversations, messages, and ideas persist on-device
 - Real, working Settings: theme control, live storage-usage inspector, one-click local data reset, profile editing

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ArrowLeft, MoreVertical, Video, Phone } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { RefreshButton } from "@/features/connect/RefreshButton";
 import { useDismiss } from "@/hooks/useDismiss";
 import { Avatar } from "@/components/ui/Avatar";
 import { cn } from "@/utils/cn";
@@ -22,6 +23,7 @@ export function ChatHeader({
   onBlock,
   onReport,
   onSearchToggle,
+  refreshId,
   onConnectHere,
   onIntroduce,
   onRename,
@@ -49,6 +51,8 @@ export function ChatHeader({
   onReport?: () => void;
   onSearchToggle?: () => void;
   onConnectHere?: () => void;
+  /** Set for a saved contact, which can be reached again. */
+  refreshId?: string;
   onIntroduce?: () => void;
   onRename?: () => void;
   onTogglePin?: () => void;
@@ -105,6 +109,7 @@ export function ChatHeader({
           {sharedInterests.length > 0 && !typing && <span className="text-text-tertiary"> · {sharedInterests.slice(0, 2).join(", ")}</span>}
         </p>
       </div>
+      {refreshId && <RefreshButton conversationId={refreshId} className="size-10" />}
       {onStartVideoCall && (
         <button aria-label="Start video call" className={button} disabled={callsDisabled} onClick={onStartVideoCall}>
           <Video className="size-5" />
