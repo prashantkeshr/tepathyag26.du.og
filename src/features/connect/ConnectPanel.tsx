@@ -10,6 +10,7 @@ import { cn } from "@/utils/cn";
 import { db } from "@/services/storage/db";
 import { formatCode } from "@/services/signaling/crypto";
 import { pair } from "@/services/contacts/contacts";
+import { getWaitingCode } from "@/services/contacts/requests";
 import type { LinkPhase } from "@/services/contacts/link";
 import { QrCode } from "./QrCode";
 import { QrScanner } from "./QrScanner";
@@ -40,6 +41,18 @@ export function Progress({ phase, role }: { phase: LinkPhase; role: "host" | "gu
     { id: "waiting", text: role === "host" ? "Waiting for them to scan or enter it" : "Looking for the other device" },
     { id: "found", text: "Found them. Connecting securely" },
   ];
+  if (phase === "declined") {
+    return <p role="alert" className="text-center text-sm text-danger">They didn't accept. Ask them for a new code.</p>;
+  }
+  if (phase === "approval") {
+    const code = getWaitingCode();
+    return (
+      <p role="status" className="text-center text-sm text-text-primary">
+        {role === "guest" ? "Waiting for them to accept…" : "Waiting for your answer…"}
+        {role === "guest" && code && <span className="mt-1 block text-text-secondary">Safety code {code}</span>}
+      </p>
+    );
+  }
   const at = steps.findIndex((s) => s.id === phase);
 
   return (
@@ -248,8 +261,8 @@ export function ConnectPanel({ initialMode = "show", invite }: { initialMode?: C
       )}
 
       <p className="text-center text-xs text-text-tertiary">
-        Your devices find each other through public MQTT brokers, which only see encrypted setup data. Anyone with
-        your code can join, so share it privately.
+        Your devices find each other through public MQTT brokers, which only see encrypted setup data. Nobody is added
+        until you accept them.
       </p>
     </Card>
   );

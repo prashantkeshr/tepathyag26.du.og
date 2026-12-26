@@ -57,8 +57,9 @@ export async function introduce(first: ContactRecord, second: ContactRecord): Pr
   if (!a || !b) return "Both of them need to be online";
   const [ca, cb] = await db.conversations.bulkGet([first.conversationId, second.conversationId]);
   const secret = newSecret();
-  a.sendExt({ type: "intro", id: second.id, name: chatName(cb!), secret });
-  b.sendExt({ type: "intro", id: first.id, name: chatName(ca!), secret });
+  // Their own names, never what you have privately renamed them to.
+  a.sendExt({ type: "intro", id: second.id, name: cb!.peerNickname, secret });
+  b.sendExt({ type: "intro", id: first.id, name: ca!.peerNickname, secret });
   await card(first.conversationId, { sender: "me", text: `You introduced ${chatName(cb!)}` });
   await card(second.conversationId, { sender: "me", text: `You introduced ${chatName(ca!)}` });
 }
@@ -84,7 +85,7 @@ export async function createGroup(name: string, members: ContactRecord[]): Promi
     name: name.trim().slice(0, 40) || "Group",
     members: [
       { id: deviceId(), name: await myName() },
-      ...members.map((m, i) => ({ id: m.id, name: chats[i] ? chatName(chats[i]!) : "Member" })),
+      ...members.map((m, i) => ({ id: m.id, name: chats[i]?.peerNickname ?? "Member" })),
     ],
   };
   // One secret per pair of other members, the same for both of them.

@@ -11,7 +11,7 @@ const RETRY_MS = 2000;
 const STALL_MS = 30000;
 
 /** How far pairing has got: no broker yet, listening, or talking to a peer. */
-export type LinkPhase = "reaching" | "waiting" | "found";
+export type LinkPhase = "reaching" | "waiting" | "found" | "approval" | "declined";
 
 export interface LinkOptions {
   onPhase?: (phase: LinkPhase) => void;
@@ -66,6 +66,8 @@ export async function linkPeer(options: LinkOptions): Promise<() => void> {
     const { t, from, boot, code } = m;
     if (stopped || typeof from !== "string" || typeof boot !== "string") return;
     if (options.accept && !(await options.accept(from))) return;
+    // The other side has just opened: ask now, not at the next tick.
+    if (role === "guest" && t === "here") return ask();
     if ((role === "host" && t === "join") || (role === "guest" && t === "offer")) options.onPhase?.("found");
     if (role === "host" && t === "join") {
       if (attempt?.boot === boot) {
@@ -99,6 +101,7 @@ export async function linkPeer(options: LinkOptions): Promise<() => void> {
     },
     () => {
       if (!found) options.onPhase?.("waiting");
+      if (role === "host") channel?.send({ t: "here", from: deviceId(), boot: "" });
     },
   );
 

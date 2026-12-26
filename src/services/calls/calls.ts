@@ -8,6 +8,7 @@ import { db } from "@/services/storage/db";
 import type { WebRTCService } from "@/services/webrtc/WebRTCService";
 
 import { getGroupCall } from "./groupCall";
+import { setPref } from "@/utils/preferences";
 
 const RING_MS = 40000;
 
@@ -22,8 +23,8 @@ export interface Call {
   cameraOn: boolean;
   /** Set while the screen is being sent in place of the camera. */
   screen?: MediaStream | null;
-  /** They are sharing theirs. */
-  remoteScreen?: boolean;
+  /** The screen they are sharing. */
+  remoteScreen?: MediaStream | null;
   speakerId?: string;
   /** When both sides' media was flowing. */
   startedAt?: number;
@@ -137,29 +138,35 @@ export function declineCall() {
   finish(undefined, true);
 }
 
-/** Swaps the microphone or camera in use, keeping mute and camera-off as they were. */
-async function swapInput(kind: "audio" | "video", constraints: MediaTrackConstraints) {
+const open = (kind: "audio" | "video", constraints: MediaTrackConstraints | true) =>
+  navigator.mediaDevices.getUserMedia({ [kind]: constraints }).then((s) => s.getTracks()[0], () => undefined);
+
+/** Swaps the microphone or camera in use, keeping mute and camera-off as they
+ * were. Returns a message if the chosen one wouldn't open. */
+async function swapInput(kind: "audio" | "video", constraints: MediaTrackConstraints): Promise<string | void> {
   const current = call?.local?.getTracks().find((t) => t.kind === kind);
   if (!current) return;
-  const request = () => navigator.mediaDevices.getUserMedia({ [kind]: constraints }).catch(() => null);
-  let stream = await request();
-  if (!stream) {
-    // Some phones won't open a second camera until the first is released.
-    current.stop();
-    stream = (await request()) ?? (await navigator.mediaDevices.getUserMedia({ [kind]: true }).catch(() => null));
-  }
-  const next = stream?.getTracks()[0];
-  if (!next) return;
+  const previous = current.getSettings().deviceId;
+  // Release first: many phones otherwise hand back the device already open.
+  current.stop();
+  let next = await open(kind, constraints);
+  const failed = !next;
+  next ??= (await open(kind, previous ? { deviceId: { exact: previous } } : true)) ?? (await open(kind, true));
+  if (!next) return `The ${kind === "audio" ? "microphone" : "camera"} stopped working. End the call and try again.`;
   if (!call?.local) return next.stop();
   next.enabled = kind === "audio" ? call.micOn : call.cameraOn;
-  if (!(kind === "video" && call.screen)) await service?.replaceTrack(next);
+  await service?.replaceTrack(next);
   call.local.removeTrack(current);
-  current.stop();
   call.local.addTrack(next);
   update({ local: new MediaStream(call.local.getTracks()) });
+  if (failed) return `Couldn't switch ${kind === "audio" ? "microphone" : "camera"}, so the previous one is still on`;
 }
 
-export const switchDevice = (kind: "audio" | "video", deviceId: string) => swapInput(kind, { deviceId: { exact: deviceId } });
+export async function switchDevice(kind: "audio" | "video", deviceId: string) {
+  const error = await swapInput(kind, { deviceId: { exact: deviceId } });
+  if (!error) setPref(`device-${kind}`, deviceId);
+  return error;
+}
 
 /** Switches between front and back cameras, where there is more than one. */
 export function flipCamera() {
@@ -172,8 +179,7 @@ export const setSpeaker = (speakerId: string) => update({ speakerId });
 function stopScreenShare() {
   if (!call?.screen) return;
   call.screen.getTracks().forEach((t) => t.stop());
-  service?.sendVideo(call.local?.getVideoTracks()[0] ?? null);
-  service?.sendExt({ type: "screen", on: false });
+  service?.shareScreen(null);
   update({ screen: null });
 }
 
@@ -184,15 +190,10 @@ export async function toggleScreenShare() {
   const track = screen?.getVideoTracks()[0];
   if (!screen || !track) return;
   if (!call) return track.stop();
-  service?.sendExt({ type: "screen", on: true });
-  await service?.sendVideo(track);
+  service?.shareScreen(screen);
   // The browser has its own "stop sharing" button.
   track.onended = stopScreenShare;
   update({ screen });
-}
-
-export function setRemoteScreen(peer: WebRTCService, on: boolean) {
-  if (service === peer) update({ remoteScreen: on });
 }
 
 export function toggleTrack(kind: "audio" | "video") {
@@ -237,6 +238,9 @@ export function attachCalls(conversationId: string, peer: WebRTCService) {
       peer.addMedia(call!.local);
     }
     update({ remote, status: "active", startedAt: call!.startedAt ?? Date.now() });
+  });
+  peer.onRemoteScreen((remoteScreen) => {
+    if (current()) update({ remoteScreen });
   });
   peer.onCallEnd(() => {
     if (current()) finish("Call ended");

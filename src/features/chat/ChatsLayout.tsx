@@ -105,7 +105,7 @@ export function ChatsLayout() {
           <Search className="size-4 text-text-tertiary" />
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search" aria-label="Search chats" className="min-w-0 flex-1 bg-transparent text-sm text-text-primary outline-none placeholder:text-text-tertiary" />
         </label>
-        <div className="flex shrink-0 gap-2 overflow-x-auto px-3 py-2 [scrollbar-width:none]">
+        <div className="flex shrink-0 flex-wrap gap-2 px-3 py-2">
           {(["all", "unread", "status", "calls", "starred", "archived"] as const).map((t) => (
             <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)} className={cn("rounded-full px-3 py-1 text-xs font-medium capitalize", tab === t ? "bg-accent-muted text-accent" : "bg-surface-2 text-text-secondary")}>
               {t}

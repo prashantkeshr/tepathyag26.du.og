@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Button } from "@/components/ui/Button";
 import { db } from "@/services/storage/db";
+import { profileKey } from "@/utils/chatName";
 import { safetyCode } from "@/services/contacts/certificate";
 import { reconnectContacts, trustNewIdentity } from "@/services/contacts/contacts";
 
@@ -33,7 +34,23 @@ export function ContactStatus({ conversationId, connected }: { conversationId: s
     };
   }, [connected]);
 
+  const offered = useLiveQuery(async () => (await db.conversations.get(conversationId))?.offered, [conversationId]);
+
   if (!contact) return null;
+
+  if (offered && !contact.pendingFingerprint) {
+    return (
+      <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2 text-[13px] text-text-primary">
+        <p className="min-w-0 flex-1">They now use the name "{offered.name}" and may have a new photo.</p>
+        <Button size="sm" onClick={() => db.conversations.update(conversationId, { peerNickname: offered.name, peerAvatarDataUrl: offered.avatar, offered: undefined, keptProfile: undefined })}>
+          Update
+        </Button>
+        <Button size="sm" variant="outline" onClick={() => db.conversations.update(conversationId, { offered: undefined, keptProfile: profileKey(offered.name, offered.avatar) })}>
+          Keep mine
+        </Button>
+      </div>
+    );
+  }
 
   if (contact.pendingFingerprint) {
     return (

@@ -12,7 +12,7 @@ import { closeInvite, getInvite, openInvite, subscribeInvite } from "./openInvit
 /** A QR and link that bring someone into this chat, rather than a new one. */
 export function ChatInviteDialog({ open, conversationId, name, onClose }: { open: boolean; conversationId: string; name: string; onClose: () => void }) {
   return (
-    <Dialog open={open} onClose={onClose} title={`Connect ${name} to this chat`}>
+    <Dialog open={open} onClose={onClose} title={`Reconnect ${name}`}>
       {open && <Body conversationId={conversationId} name={name} onClose={onClose} />}
     </Dialog>
   );
@@ -61,8 +61,8 @@ function Body({ conversationId, name, onClose }: { conversationId: string; name:
       </div>
       <Progress phase={mine.phase} role="host" />
       <p className="text-xs text-text-tertiary">
-        Send this only to {name}. Whoever opens it takes this chat's place on their side: a new phone or browser of theirs
-        replaces the old link. Earlier messages stay on your device and aren't sent to it.
+        {name}'s own device connects straight away. Any other device, such as a new phone, has to be approved by you
+        first, and nothing in this chat changes unless you do.
       </p>
     </div>
   );

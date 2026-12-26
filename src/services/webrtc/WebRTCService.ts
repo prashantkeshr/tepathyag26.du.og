@@ -108,6 +108,7 @@ export class WebRTCService {
   private isHost = false;
   private fileChannel: RTCDataChannel | null = null;
   private fileQueue: Promise<unknown> = Promise.resolve();
+  private inFlight = new Map<string, Promise<void>>();
   readonly chats = new Inbox<ChatPayload>();
   readonly files = new Inbox<ReceivedFile>();
   readonly acks = new Inbox<string>();
@@ -120,8 +121,11 @@ export class WebRTCService {
   readonly edits = new Inbox<{ target: string; text: string }>();
   readonly reads = new Inbox<string[]>();
   readonly ext = new Inbox<ExtBody>();
-  /** Added for screen sharing where there was no camera to replace. */
+  /** A shared screen travels beside the camera, on a track of its own. */
   private screenSender: RTCRtpSender | null = null;
+  private remoteScreenId: string | null = null;
+  private remoteScreen: MediaStream | null = null;
+  private screenHandlers = new Set<(stream: MediaStream | null) => void>();
   readonly calls = new Inbox<{ action: CallAction; video: boolean }>();
 
   constructor() {
@@ -132,6 +136,7 @@ export class WebRTCService {
     this.pc.onconnectionstatechange = () => this.handlePcState();
     this.pc.ontrack = (e) => {
       if (!e.streams[0]) return;
+      if (e.streams[0].id === this.remoteScreenId) return this.setRemoteScreen(e.streams[0]);
       this.remoteStream = e.streams[0];
       this.remoteStreamHandlers.forEach((h) => h(e.streams[0]));
     };
@@ -172,6 +177,17 @@ export class WebRTCService {
     // A call can start before its chat is on screen; replay it.
     if (this.remoteStream?.getTracks().some((t) => t.readyState === "live")) handler(this.remoteStream);
     return () => this.remoteStreamHandlers.delete(handler);
+  }
+
+  onRemoteScreen(handler: (stream: MediaStream | null) => void) {
+    this.screenHandlers.add(handler);
+    if (this.remoteScreen) handler(this.remoteScreen);
+    return () => this.screenHandlers.delete(handler);
+  }
+
+  private setRemoteScreen(stream: MediaStream | null) {
+    this.remoteScreen = stream;
+    this.screenHandlers.forEach((h) => h(stream));
   }
 
   onCallEnd(handler: VoidHandler) {
@@ -252,7 +268,7 @@ export class WebRTCService {
 
   /** Swaps the outgoing camera, screen or microphone without renegotiating. */
   async replaceTrack(next: MediaStreamTrack) {
-    const sender = this.pc.getSenders().find((s) => s.track?.kind === next.kind);
+    const sender = this.pc.getSenders().find((s) => s !== this.screenSender && s.track?.kind === next.kind);
     await sender?.replaceTrack(next);
   }
 
@@ -287,11 +303,13 @@ export class WebRTCService {
     return true;
   }
 
-  /** Puts a screen (or the camera again, or nothing) on the outgoing video. */
-  async sendVideo(track: MediaStreamTrack | null) {
-    const sender = this.screenSender ?? this.pc.getSenders().find((s) => s.track?.kind === "video");
-    if (sender) await sender.replaceTrack(track);
-    else if (track && this.localStream) this.screenSender = this.pc.addTrack(track, this.localStream);
+  /** Starts or stops sending a screen, leaving the camera as it is. */
+  shareScreen(stream: MediaStream | null) {
+    if (this.screenSender) this.pc.removeTrack(this.screenSender);
+    this.screenSender = null;
+    // Sent first, so they know which incoming track is the screen.
+    this.sendExt({ type: "screen", on: !!stream, stream: stream?.id });
+    if (stream) this.screenSender = this.pc.addTrack(stream.getVideoTracks()[0], stream);
   }
 
   /** Removes what we send without stopping it or ending a one-to-one call. */
@@ -311,6 +329,9 @@ export class WebRTCService {
     file: { id: string; name: string; mime: string; voice: boolean; blob: Blob; group?: string },
     onProgress?: (fraction: number) => void,
   ): Promise<void> {
+    // A later retry of the queue must not send the same file a second time.
+    const already = this.inFlight.get(file.id);
+    if (already) return already;
     const task = this.fileQueue.then(async () => {
       const channel = this.fileChannel;
       if (!channel) throw new Error("Not connected");
@@ -320,7 +341,8 @@ export class WebRTCService {
       }
       return sendFileOverChannel(channel, file, onProgress);
     });
-    this.fileQueue = task.catch(() => {});
+    this.inFlight.set(file.id, task);
+    this.fileQueue = task.catch(() => {}).then(() => this.inFlight.delete(file.id));
     return task;
   }
 
@@ -334,6 +356,7 @@ export class WebRTCService {
       // call-end back — that would ping-pong the message forever.
       this.cleanupLocalMedia();
       this.remoteStream = null;
+      this.remoteScreen = this.remoteScreenId = null;
       this.callEndHandlers.forEach((h) => h());
       return;
     }
@@ -375,6 +398,11 @@ export class WebRTCService {
       return;
     }
     if (message.kind === "ext") {
+      if (message.body?.type === "screen") {
+        this.remoteScreenId = message.body.on === true ? String(message.body.stream) : null;
+        if (!this.remoteScreenId) this.setRemoteScreen(null);
+        return;
+      }
       if (message.body && typeof message.body.type === "string") this.ext.emit(message.body);
       return;
     }
@@ -422,7 +450,7 @@ export class WebRTCService {
         }
       };
       this.pc.addEventListener("icegatheringstatechange", check);
-      setTimeout(resolve, 8000); // don't block forever if a network can't reach STUN
+      setTimeout(resolve, 2500); // what has been found by now is nearly always enough
     });
   }
 
@@ -498,6 +526,7 @@ export class WebRTCService {
    * media yet (declining an incoming call still needs to notify them). */
   endCall() {
     this.remoteStream = null;
+    this.remoteScreen = this.remoteScreenId = null;
     this.cleanupLocalMedia();
     this.sendControl({ marker: CONTROL_MARKER, kind: "call-end" });
   }

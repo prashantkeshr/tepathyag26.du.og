@@ -129,7 +129,7 @@ export function ChatHeader({
           {item(muted ? "Unmute" : "Mute", onToggleMute)}
           {item(archived ? "Unarchive" : "Archive", onToggleArchive)}
           <p className="mt-1 border-t border-border px-4 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-text-tertiary">More</p>
-          {item("QR & link for this chat", onConnectHere)}
+          {item("Reconnect with QR or link", onConnectHere)}
           {item("Introduce to a contact", onIntroduce)}
           {item("Connect someone new", () => navigate("/chats/new"))}
           {item("Export chat", onExport)}

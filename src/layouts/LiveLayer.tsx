@@ -5,6 +5,8 @@ import { useToast } from "@/components/ui/Toast";
 import { CallPanel, IncomingCallScreen } from "@/features/chat/components/CallPanel";
 import { answerGroupCall, getGroupCall, leaveGroupCall, subscribeGroupCall } from "@/services/calls/groupCall";
 import { GroupCallScreen } from "@/features/social/GroupCallScreen";
+import { getRequests, subscribeRequests } from "@/services/contacts/requests";
+import { RequestScreen } from "@/features/connect/RequestScreen";
 import { ring, silence } from "@/services/calls/ringtone";
 import { getPref } from "@/utils/preferences";
 import { chatName } from "@/utils/chatName";
@@ -60,6 +62,7 @@ export function LiveLayer() {
   const mini = !!call && miniFor === call.conversationId;
   if (!call && miniFor) setMiniFor(null);
 
+  const requests = useSyncExternalStore(subscribeRequests, getRequests);
   const groupCall = useSyncExternalStore(subscribeGroupCall, getGroupCall);
   const groupRinging = groupCall?.status === "ringing";
   useEffect(() => {
@@ -75,6 +78,7 @@ export function LiveLayer() {
 
   return (
     <>
+      {requests[0] && <RequestScreen key={requests[0].id} request={requests[0]} />}
       {alert && (
         <button
           onClick={() => {

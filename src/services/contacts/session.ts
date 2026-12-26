@@ -4,7 +4,9 @@ import { db, type MessageRecord } from "@/services/storage/db";
 import { isViewing, raiseAlert } from "@/services/alerts/alerts";
 import { attachCalls } from "@/services/calls/calls";
 import { parseIntroMessage, buildIntroMessage } from "@/services/webrtc/introMessage";
+import type { IntroMessage } from "@/services/webrtc/introMessage";
 import type { WebRTCService } from "@/services/webrtc/WebRTCService";
+import { profileKey } from "@/utils/chatName";
 import { bindSocial } from "@/services/social/bind";
 import { acknowledgeGroup, receiveGroupMessage } from "@/services/social/groups";
 import { getPref } from "@/utils/preferences";
@@ -101,6 +103,24 @@ export async function flushOutbox(conversationId: string, service: WebRTCService
   }
 }
 
+/** A saved contact keeps the name and photo you accepted them with. A change
+ * on their side is only offered. */
+async function applyIntro(conversationId: string, intro: IntroMessage, own: string[]) {
+  const conversation = await db.conversations.get(conversationId);
+  if (!conversation) return;
+  const sharedInterests = Array.isArray(intro.interests) ? intro.interests.filter((i) => own.includes(i)) : [];
+  const name = String(intro.displayName).slice(0, 40);
+  const avatar = intro.avatarDataUrl;
+  const saved = (await db.contacts.where("conversationId").equals(conversationId).count()) > 0;
+  if (!saved || conversation.peerNickname === "Connecting…") {
+    await db.conversations.update(conversationId, { peerNickname: name, peerAvatarDataUrl: avatar, sharedInterests });
+    return;
+  }
+  const same = name === conversation.peerNickname && (!avatar || avatar === conversation.peerAvatarDataUrl);
+  const offered = same || profileKey(name, avatar) === conversation.keptProfile ? undefined : { name, avatar };
+  await db.conversations.update(conversationId, { offered, sharedInterests });
+}
+
 /** Call once a connection's data channel is open. */
 export async function bindSession(conversationId: string, service: WebRTCService) {
   if (bound.has(service)) return;
@@ -113,12 +133,7 @@ export async function bindSession(conversationId: string, service: WebRTCService
       addIncoming({ conversationId, text });
       return;
     }
-    const own = profile?.interests ?? [];
-    db.conversations.update(conversationId, {
-      peerNickname: intro.displayName,
-      peerAvatarDataUrl: intro.avatarDataUrl,
-      sharedInterests: Array.isArray(intro.interests) ? intro.interests.filter((i) => own.includes(i)) : [],
-    });
+    applyIntro(conversationId, intro, profile?.interests ?? []);
   });
   service.chats.on((chat) => {
     addIncoming({ conversationId, remoteId: chat.id, text: chat.text, isCode: chat.isCode });

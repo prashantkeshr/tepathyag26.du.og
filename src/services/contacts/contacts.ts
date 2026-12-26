@@ -1,10 +1,14 @@
 import { db } from "@/services/storage/db";
 import { getConnection, registerConnection, removeConnection } from "@/services/webrtc/activeConnections";
-import type { WebRTCService } from "@/services/webrtc/WebRTCService";
+import type { ExtBody, WebRTCService } from "@/services/webrtc/WebRTCService";
 import { generateCode } from "@/services/signaling/crypto";
 import { deviceId } from "./identity";
 import { linkPeer, type LinkPhase } from "./link";
 import { bindSession } from "./session";
+import { safetyCode } from "./certificate";
+import { askApproval, setWaitingCode, type Decision } from "./requests";
+import { expectHistory, sendHistory } from "./history";
+import { chatName } from "@/utils/chatName";
 
 const links = new Map<string, { secret: string; stop: Promise<() => void> }>();
 
@@ -126,13 +130,147 @@ async function takeOver(conversationId: string, peerId: string) {
   await db.contacts.bulkDelete(old.map((c) => c.id));
 }
 
-// Pairing again with a fresh code is itself a confirmation, so it re-pins.
 async function remember(peerId: string, secret: string, conversationId: string, service: WebRTCService) {
   held.delete(peerId);
   await rememberOwnFingerprint(service);
   const { remote } = service.fingerprints();
+  // One chat, one device: whatever was linked to this chat before is dropped.
+  await db.contacts.where("conversationId").equals(conversationId).filter((c) => c.id !== peerId).delete();
   await db.contacts.put({ id: peerId, secret, conversationId, addedAt: Date.now(), fingerprint: remote });
   await syncContacts();
+}
+
+interface Card {
+  name: string;
+  avatar?: string;
+}
+
+async function myCard() {
+  const profile = await db.profile.get("local");
+  const avatar = profile?.visibility.avatar ? profile.avatarDataUrl : undefined;
+  return { type: "hello", name: profile?.displayName ?? "Someone", avatar: avatar && avatar.length < 180000 ? avatar : undefined };
+}
+
+const readCard = (body: ExtBody): Card => ({
+  name: String(body.name ?? "").trim().slice(0, 40) || "Someone",
+  avatar: typeof body.avatar === "string" && /^data:image\/(png|jpeg|gif|webp);base64,/.test(body.avatar) && body.avatar.length < 180000 ? body.avatar : undefined,
+});
+
+async function safetyFor(service: WebRTCService) {
+  const { local, remote } = service.fingerprints();
+  return local && remote ? safetyCode(local, remote) : undefined;
+}
+
+/** A contact whose device id is being used with a different key. */
+async function changedContact(peerId: string, service: WebRTCService) {
+  const known = await db.contacts.get(peerId);
+  const { remote } = service.fingerprints();
+  return known?.fingerprint && remote && known.fingerprint !== remote ? known : undefined;
+}
+
+async function nameOf(conversationId: string) {
+  const conversation = await db.conversations.get(conversationId);
+  return conversation ? chatName(conversation) : "this contact";
+}
+
+/** Puts the person into their chat, creating it under the name they gave now.
+ * The name stays until you choose to update it. */
+async function fileContact(conversationId: string, card: Card | undefined) {
+  if (await db.conversations.get(conversationId)) await db.conversations.update(conversationId, { hidden: false });
+  else {
+    await db.conversations.add({ id: conversationId, peerNickname: card?.name ?? "Connecting…", peerAvatarDataUrl: card?.avatar, sharedInterests: [], startedAt: Date.now() });
+  }
+}
+
+/** The person who made the code decides who gets in. */
+async function admit(service: WebRTCService, peerId: string, target: string | undefined, onPaired: (id: string) => void, onPhase?: (phase: LinkPhase) => void) {
+  let card: Card | undefined;
+  let heard: () => void = () => {};
+  const greeting = new Promise<void>((resolve) => (heard = resolve));
+  const off = service.ext.on((body) => {
+    if (body.type !== "hello") return;
+    card = readCard(body);
+    heard();
+  });
+  // Older versions of the app don't introduce themselves.
+  await Promise.race([greeting, new Promise((resolve) => setTimeout(resolve, 8000))]);
+  off();
+
+  const known = await db.contacts.get(peerId);
+  const changed = await changedContact(peerId, service);
+  // A contact with the same key, using their own chat's code or a general one.
+  let decision: Decision | null = known && !changed && (!target || target === known.conversationId) ? {} : null;
+  if (!decision) {
+    const onlyChat = changed?.conversationId ?? target;
+    onPhase?.("approval");
+    decision = await askApproval(
+      {
+        name: card?.name ?? "Someone (older app version)",
+        avatar: card?.avatar,
+        safety: await safetyFor(service),
+        only: onlyChat ? { conversationId: onlyChat, name: await nameOf(onlyChat), reason: changed ? "changed" : "reconnect" } : undefined,
+      },
+      (cancel) => service.onStateChange((state) => (state === "closed" || state === "failed") && cancel()),
+    );
+  }
+  if (!decision) {
+    service.sendExt({ type: "refused" });
+    setTimeout(() => service.close(), 500);
+    onPhase?.("declined");
+    return;
+  }
+
+  const conversationId = decision.replace ?? (await conversationFor(peerId));
+  if (decision.replace) await takeOver(decision.replace, peerId);
+  await fileContact(conversationId, card);
+  const secret = generateCode() + generateCode() + generateCode() + generateCode();
+  await openConversation(conversationId, service);
+  await remember(peerId, secret, conversationId, service);
+  service.sendExt(await myCard());
+  service.sendContact(secret);
+  if (decision.sendHistory) await sendHistory(service, conversationId);
+  onPaired(conversationId);
+}
+
+/** The person joining introduces themselves and waits to be accepted. */
+async function join(service: WebRTCService, peerId: string, onPaired: (id: string) => void, onPhase?: (phase: LinkPhase) => void) {
+  let card: Card | undefined;
+  let done = false;
+  const refuse = () => {
+    if (done) return;
+    done = true;
+    onPhase?.("declined");
+    service.close();
+  };
+  const off = service.ext.on((body) => {
+    if (body.type === "hello") card = readCard(body);
+    else if (body.type === "refused") refuse();
+  });
+  service.onStateChange((state) => (state === "closed" || state === "failed") && !done && refuse());
+  const offSecret = service.contacts.on(async (secret) => {
+    // First, so what follows waits for the chat to be ready.
+    off();
+    offSecret?.();
+    done = true;
+    const changed = await changedContact(peerId, service);
+    if (changed) {
+      const name = await nameOf(changed.conversationId);
+      const ok = await askApproval(
+        { name: card?.name ?? name, avatar: card?.avatar, safety: await safetyFor(service), only: { conversationId: changed.conversationId, name, reason: "changed" } },
+        (cancel) => service.onStateChange((state) => state === "closed" && cancel()),
+      );
+      if (!ok) return service.close();
+    }
+    const conversationId = await conversationFor(peerId);
+    await fileContact(conversationId, card);
+    expectHistory(conversationId);
+    await remember(peerId, secret, conversationId, service);
+    await openConversation(conversationId, service);
+    onPaired(conversationId);
+  });
+  setWaitingCode(await safetyFor(service));
+  onPhase?.("approval");
+  service.sendExt(await myCard());
 }
 
 /** Pair with someone using a short code. The host creates it, the guest types
@@ -142,9 +280,15 @@ export async function pair(
   role: "host" | "guest",
   onPaired: (conversationId: string) => void,
   onPhase?: (phase: LinkPhase) => void,
-  /** Put them into this chat instead of their usual or a new one. */
+  /** Made from inside this chat, to bring that person back. */
   target?: string,
 ): Promise<() => void> {
+  let joined: WebRTCService | undefined;
+  let paired = false;
+  const done = (conversationId: string) => {
+    paired = true;
+    onPaired(conversationId);
+  };
   const stop = await linkPeer({
     secret: `pair/${code}`,
     role,
@@ -152,21 +296,14 @@ export async function pair(
     accept: async (peerId) => !(await isBlocked(peerId)),
     onConnected: async (service, peerId) => {
       stop();
-      const conversationId = target ?? (await conversationFor(peerId));
-      if (target) await takeOver(target, peerId);
-      // Pairing on purpose with a group member gives them their own chat.
-      await db.conversations.where("id").equals(conversationId).modify({ hidden: false });
-      if (role === "guest") {
-        service.contacts.on((secret) => remember(peerId, secret, conversationId, service));
-      }
-      await openConversation(conversationId, service);
-      if (role === "host") {
-        const secret = generateCode() + generateCode() + generateCode() + generateCode();
-        await remember(peerId, secret, conversationId, service);
-        service.sendContact(secret);
-      }
-      onPaired(conversationId);
+      joined = service;
+      await rememberOwnFingerprint(service);
+      if (role === "host") await admit(service, peerId, target, done, onPhase);
+      else await join(service, peerId, done, onPhase);
     },
   });
-  return stop;
+  return () => {
+    stop();
+    if (!paired) joined?.close();
+  };
 }

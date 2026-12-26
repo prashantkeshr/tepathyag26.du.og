@@ -1,3 +1,4 @@
+import { getPref } from "@/utils/preferences";
 export type MediaFailureReason = "denied" | "not-found" | "in-use" | "unknown";
 
 export interface MediaRequestResult {
@@ -8,11 +9,17 @@ export interface MediaRequestResult {
 /** Only ever called from an explicit user action (a button click) — never
  * from a mount effect. Camera/microphone access is never requested
  * automatically (spec §84/§85). */
+/** The microphone and camera chosen last time, preferred but not required. */
+const chosen = (kind: "audio" | "video"): MediaTrackConstraints | true => {
+  const id = getPref(`device-${kind}`, "");
+  return id ? { deviceId: { ideal: id } } : true;
+};
+
 export async function requestMedia(kind: "video" | "audio"): Promise<MediaRequestResult> {
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
-      audio: true,
-      video: kind === "video",
+      audio: chosen("audio"),
+      video: kind === "video" && chosen("video"),
     });
     return { stream };
   } catch (e) {

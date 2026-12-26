@@ -14,6 +14,8 @@ Their limits:
 - Group messages have no reactions, editing or delete-for-everyone, and ticks mean sent or reached everyone.
 - A transfer resumes only if the receiving app stayed open.
 - A group call can be joined only while it rings.
+- Someone approved back on a new device gets text history only, and isn't returned to their old groups.
+- A blocked person on a new device looks like a stranger; decline their request.
 
 ## Needs a server
 

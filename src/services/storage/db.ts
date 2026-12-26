@@ -49,6 +49,9 @@ export interface ConversationRecord {
   savedAt?: number;
   /** A name you chose for them. */
   alias?: string;
+  /** A new name or photo they use, waiting for you to take it or not. */
+  offered?: { name: string; avatar?: string };
+  keptProfile?: string;
   /** Set for a group chat; its id is the same on every member's device. */
   group?: GroupDef;
   /** A group member you haven't chatted with one-to-one. */

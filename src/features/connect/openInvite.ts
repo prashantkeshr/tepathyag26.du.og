@@ -57,7 +57,12 @@ export function openInvite(target?: string): string {
         raiseAlert({ conversationId, text: "Connected. Say hello." });
       }
     },
-    (phase) => invite?.code === code && set({ ...invite, phase }),
+    (phase) => {
+      if (invite?.code !== code) return;
+      // The code is spent either way.
+      if (phase === "declined") closeInvite();
+      else set({ ...invite, phase });
+    },
     target,
   );
   const timer = setTimeout(() => invite?.code === code && closeInvite(), LIFETIME_MS);

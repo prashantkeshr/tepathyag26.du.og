@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Mic, MicOff, Video, VideoOff, PhoneOff, Phone, SwitchCamera, MonitorUp, MonitorOff, Settings2, Maximize2, Minimize2, ChevronDown } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
 import { FloatingTile } from "@/features/chat/components/FloatingTile";
+import { useToast } from "@/components/ui/Toast";
 import { useDismiss } from "@/hooks/useDismiss";
 import { cn } from "@/utils/cn";
 import { duration } from "@/utils/chatTime";
@@ -10,14 +11,22 @@ import { flipCamera, setSpeaker, switchDevice, toggleScreenShare, toggleTrack, t
 const canShareScreen = typeof navigator !== "undefined" && !!navigator.mediaDevices?.getDisplayMedia;
 const canPickSpeaker = typeof HTMLMediaElement !== "undefined" && "setSinkId" in HTMLMediaElement.prototype;
 
-function VideoEl({ stream, muted, mirror, className, sinkId, onShape }: { stream: MediaStream; muted?: boolean; mirror?: boolean; className?: string; sinkId?: string; onShape?: (ratio: number) => void }) {
+function VideoEl({ stream, muted, mirror, className, sinkId, onShape, onBlocked }: { stream: MediaStream; muted?: boolean; mirror?: boolean; className?: string; sinkId?: string; onShape?: (ratio: number) => void; onBlocked?: (message: string) => void }) {
   const ref = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     if (ref.current) ref.current.srcObject = stream;
   }, [stream]);
   useEffect(() => {
-    if (sinkId !== undefined && canPickSpeaker) ref.current?.setSinkId(sinkId).catch(() => {});
-  }, [sinkId]);
+    // The empty string is the system's own default.
+    if (sinkId !== undefined && canPickSpeaker) ref.current?.setSinkId(sinkId === "default" ? "" : sinkId).catch(() => onBlocked?.("Couldn't use that speaker"));
+  }, [sinkId, onBlocked]);
+  useEffect(() => {
+    // Some phones refuse to start sound by themselves.
+    if (!muted) ref.current?.play().catch((e: DOMException) => e.name === "NotAllowedError" && onBlocked?.("Tap the screen to hear them"));
+    const resume = () => ref.current?.play().catch(() => {});
+    window.addEventListener("pointerdown", resume);
+    return () => window.removeEventListener("pointerdown", resume);
+  }, [stream, muted, onBlocked]);
   // Fires again when a phone is turned or a screen share starts.
   const measure = (e: React.SyntheticEvent<HTMLVideoElement>) => {
     const { videoWidth, videoHeight } = e.currentTarget;
@@ -44,6 +53,7 @@ function Round({ label, onClick, tone, children }: { label: string; onClick: () 
 
 function Devices({ call, onClose }: { call: Call; onClose: () => void }) {
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
+  const { show } = useToast();
   const ref = useDismiss<HTMLDivElement>(true, onClose);
   useEffect(() => {
     const load = () => navigator.mediaDevices.enumerateDevices().then(setDevices, () => {});
@@ -73,8 +83,8 @@ function Devices({ call, onClose }: { call: Call; onClose: () => void }) {
   return (
     <div ref={ref} role="dialog" aria-label="Devices" className="absolute bottom-24 left-1/2 z-40 w-72 max-w-[90%] -translate-x-1/2 space-y-3 rounded-2xl border border-white/15 bg-neutral-900 p-4 shadow-2xl">
       {!devices.some((d) => d.deviceId) && <p className="text-xs text-white/60">No devices to choose from.</p>}
-      {picker("Microphone", "audioinput", current("audio"), (id) => switchDevice("audio", id))}
-      {call.kind === "video" && picker("Camera", "videoinput", current("video"), (id) => switchDevice("video", id))}
+      {picker("Microphone", "audioinput", current("audio"), (id) => switchDevice("audio", id).then((e) => e && show(e, "warning")))}
+      {call.kind === "video" && picker("Camera", "videoinput", current("video"), (id) => switchDevice("video", id).then((e) => e && show(e, "warning")))}
       {canPickSpeaker ? (
         picker("Speaker", "audiooutput", call.speakerId ?? "default", setSpeaker)
       ) : (
@@ -108,12 +118,16 @@ export function CallPanel({
   }, []);
   const [devicesOpen, setDevicesOpen] = useState(false);
   const [fill, setFill] = useState(false);
-  const [localShape, setLocalShape] = useState(3 / 4);
-  const [remoteShape, setRemoteShape] = useState(3 / 4);
-  const [swapped, setSwapped] = useState(false);
+  const [shapes, setShapes] = useState<Record<string, number>>({});
+  /** Which picture fills the screen; the rest float over it. */
+  const [picked, setPicked] = useState<string | null>(null);
+  const { show } = useToast();
+  const warn = useCallback((message: string) => show(message, "warning"), [show]);
 
   const { kind, status, startedAt, local, remote, screen, micOn, cameraOn } = call;
-  const showRemoteVideo = (kind === "video" || !!call.remoteScreen) && !!remote?.getVideoTracks().length;
+  const theirScreen = call.remoteScreen;
+  const hasTheirVideo = kind === "video" && !!remote?.getVideoTracks().length;
+  const showRemoteVideo = hasTheirVideo || !!theirScreen;
   const label = status === "active" && startedAt ? duration((now - startedAt) / 1000) : status === "ringing" ? "Calling…" : "Connecting…";
 
   // Over video, the controls get out of the way until the screen is touched.
@@ -128,34 +142,51 @@ export function CallPanel({
     setActivity((a) => a + 1);
   };
   const hidden = showRemoteVideo && !shown && !devicesOpen;
-  const showLocal = !compact && !!local && (!!screen || (kind === "video" && cameraOn));
-  // Tapping the small picture trades places with the big one.
-  const isSwapped = swapped && showLocal && showRemoteVideo;
-  const fit = (floating: boolean) => (floating || fill ? "size-full object-cover" : "size-full object-contain");
+  const showMine = !compact && kind === "video" && cameraOn && !!local;
+  const showMyScreen = !compact && !!screen;
+  const available = [theirScreen && "theirScreen", hasTheirVideo && "theirs", showMine && "mine", showMyScreen && "myScreen"].filter(Boolean) as string[];
+  // Theirs takes the screen unless you've picked another; minimised, there is only room for one.
+  const main = !compact && picked && available.includes(picked) ? picked : theirScreen ? "theirScreen" : hasTheirVideo ? "theirs" : null;
   const clearOfControls = hidden ? 16 : 104;
   const chrome = cn("transition-opacity duration-300", hidden && "pointer-events-none opacity-0 has-[:focus-visible]:opacity-100");
 
+  function tile(id: string, stream: MediaStream, visible: boolean, initial: { x: "left" | "right"; y: "top" | "bottom"; size: number }, name: string) {
+    // Minimised, only the main picture shows; theirs stays mounted for its sound.
+    const floating = !compact && id !== main;
+    const theirs = id === "theirs";
+    return (
+      <FloatingTile
+        key={id}
+        hidden={!visible || (compact && id !== main)}
+        floating={floating}
+        ratio={shapes[id] ?? 3 / 4}
+        storeKey={`tile-${id}`}
+        initial={initial}
+        bottomInset={clearOfControls}
+        onTap={() => setPicked(id)}
+        tapLabel={`${name}. Tap to make it big`}
+      >
+        <VideoEl
+          stream={stream}
+          muted={!theirs}
+          sinkId={theirs ? call.speakerId : undefined}
+          onBlocked={theirs ? warn : undefined}
+          mirror={id === "mine"}
+          onShape={(ratio) => setShapes((s) => (s[id] === ratio ? s : { ...s, [id]: ratio }))}
+          className={floating || (fill && !id.endsWith("Screen")) ? "size-full object-cover" : "size-full object-contain"}
+        />
+      </FloatingTile>
+    );
+  }
+
   return (
     <div className="relative flex-1 overflow-hidden bg-neutral-950 text-white" onPointerMove={wake} onPointerDown={wake} onKeyDown={wake}>
-      {/* "Contain" shows the whole picture whatever shape the other device sends. */}
-      {remote && (
-        <FloatingTile hidden={!showRemoteVideo} floating={isSwapped} ratio={remoteShape} storeKey="tile-remote" initial={{ x: "right", y: "bottom", size: 0.28 }} bottomInset={clearOfControls} onTap={() => setSwapped(false)} tapLabel="Their video. Tap to make it big">
-          <VideoEl stream={remote} sinkId={call.speakerId} onShape={setRemoteShape} className={fit(isSwapped)} />
-        </FloatingTile>
-      )}
-      {showLocal && (
-        <FloatingTile
-          floating={!isSwapped}
-          ratio={localShape}
-          storeKey="tile-local"
-          initial={{ x: "right", y: "bottom", size: 0.22 }}
-          bottomInset={clearOfControls}
-          onTap={showRemoteVideo ? () => setSwapped(true) : undefined}
-          tapLabel="Your video. Tap to make it big"
-        >
-          <VideoEl stream={screen ?? local!} muted mirror={!screen} onShape={setLocalShape} className={fit(!isSwapped)} />
-        </FloatingTile>
-      )}
+      {/* "Contain" shows the whole picture whatever shape the other device sends.
+          Tap any floating picture to give it the screen. */}
+      {remote && tile("theirs", remote, hasTheirVideo, { x: "right", y: "top", size: 0.25 }, "Their video")}
+      {theirScreen && tile("theirScreen", theirScreen, true, { x: "left", y: "bottom", size: 0.3 }, "Their screen")}
+      {showMine && tile("mine", local!, true, { x: "right", y: "bottom", size: 0.22 }, "Your video")}
+      {showMyScreen && tile("myScreen", screen!, true, { x: "left", y: "bottom", size: 0.22 }, "Your screen")}
       {!compact && showRemoteVideo && <div className={cn("pointer-events-none absolute inset-x-0 top-0 z-10 h-28 bg-gradient-to-b from-black/70 to-transparent", chrome)} />}
 
       {compact && (
