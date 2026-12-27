@@ -1,7 +1,7 @@
 import type { MqttClient } from "mqtt";
 import { open, seal, type Room } from "./crypto";
 
-const BROKERS = [
+export const BROKERS = [
   "wss://broker.emqx.io:8084/mqtt",
   "wss://broker.hivemq.com:8884/mqtt",
   "wss://mqtt.eclipseprojects.io:443/mqtt",

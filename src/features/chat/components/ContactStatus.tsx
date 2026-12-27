@@ -104,7 +104,11 @@ export function ContactStatus({ conversationId, connected }: { conversationId: s
           If you both have Telepathy open, the network may be blocking a direct connection.{" "}
           <button className="text-accent underline" onClick={() => navigate("/settings")}>
             Add a relay server
-          </button>
+          </button>{" "}
+          or{" "}
+          <button className="text-accent underline" onClick={() => navigate("/settings#check")}>
+            check your connection
+          </button>.
         </p>
       )}
     </div>

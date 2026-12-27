@@ -11,6 +11,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { cn } from "@/utils/cn";
 import { clockTime, dayLabel } from "@/utils/chatTime";
 import { RefreshButton } from "@/features/connect/RefreshButton";
+import { BackupReminder } from "@/components/BackupReminder";
 import { NewGroupDialog } from "@/features/social/NewGroupDialog";
 import { StatusPanel } from "@/features/social/StatusPanel";
 import { chatName } from "@/utils/chatName";
@@ -103,6 +104,7 @@ export function ChatsLayout() {
             <MessageSquarePlus className="size-5" />
           </button>
         </div>
+        <BackupReminder className="mx-3 mb-2" />
         <label className="mx-3 flex items-center gap-2 rounded-full bg-surface-2 px-3 py-2">
           <Search className="size-4 text-text-tertiary" />
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search" aria-label="Search chats" className="min-w-0 flex-1 bg-transparent text-sm text-text-primary outline-none placeholder:text-text-tertiary" />

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Archive } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { noteBackup } from "@/services/backup/reminder";
 import { createBackup, MIN_PASSWORD } from "@/services/backup/backup";
 import { RestoreForm } from "./RestoreForm";
 
@@ -28,6 +29,7 @@ export function BackupSettings() {
       a.download = `telepathy-backup-${new Date().toISOString().slice(0, 10)}.tpbackup`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 30000);
+      noteBackup();
       setPassword("");
       setRepeat("");
       setMessage("Backup created. Check your downloads, and keep the password: it can't be recovered.");
@@ -40,7 +42,7 @@ export function BackupSettings() {
 
   return (
     <Card className="space-y-4 p-4">
-      <div className="flex items-center gap-2">
+      <div id="backup" className="flex items-center gap-2">
         <Archive className="size-4 text-text-tertiary" />
         <h2 className="text-sm font-semibold text-text-primary">Backup and restore</h2>
       </div>

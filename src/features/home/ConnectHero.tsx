@@ -5,6 +5,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { chatName } from "@/utils/chatName";
 import { db } from "@/services/storage/db";
 import { RefreshButton } from "@/features/connect/RefreshButton";
+import { BackupReminder } from "@/components/BackupReminder";
 import type { ConnectMode } from "@/features/connect/ConnectPanel";
 
 const actions: { mode: ConnectMode; icon: typeof QrCode; title: string; text: string }[] = [
@@ -24,6 +25,7 @@ export function ConnectHero() {
 
   return (
     <div className="mb-8 space-y-4">
+      <BackupReminder />
       <div className="grid gap-3 sm:grid-cols-3">
         {actions.map((a) => (
           <button

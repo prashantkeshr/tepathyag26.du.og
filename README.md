@@ -91,6 +91,8 @@ It's designed as a serious alternative to old-style anonymous video-chat sites: 
 - **Reliability** — asks the browser to keep your data, tells you when an update is ready, recovers from crashes, and confirms delivery only after saving.
 - **Fast reconnect** — contacts find each other again within seconds, and any one-to-one chat can be added as a contact.
 - **Local network option** — off by default; turn it on on both devices to connect over the same Wi-Fi or hotspot.
+- **Connection check and backup reminder** — see why two devices can't connect, and get a nudge to keep a backup.
+- **Tests** — `npm test` checks pairing, reconnecting and delivery; publishing stops if one fails.
 - **Media sharing** — photos, videos, files (up to 500 MB) and voice messages over a dedicated data channel, chunked and SHA-256 verified, with delivery ticks. Received files are never opened automatically; SVG/HTML are download-only. *Not yet tested between two separate devices.*
 - Local-first storage on IndexedDB (Dexie) — profile, saved people, conversations, messages, and ideas persist on-device
 - Real, working Settings: theme control, live storage-usage inspector, one-click local data reset, profile editing

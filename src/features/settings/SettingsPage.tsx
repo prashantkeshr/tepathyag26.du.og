@@ -1,7 +1,8 @@
+import { ConnectionCheck } from "./ConnectionCheck";
 import { ChatSettings } from "./ChatSettings";
 import { isKept, keepData } from "@/services/storage/persist";
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
 import {
   Pencil,
@@ -40,6 +41,13 @@ export function SettingsPage() {
   const profile = useLiveQuery(() => db.profile.get("local"), []);
   const { preference, setPreference } = useTheme();
   const { show } = useToast();
+  const { hash } = useLocation();
+  useEffect(() => {
+    // Links such as /settings#backup land on that part.
+    if (!hash) return;
+    const timer = setTimeout(() => document.getElementById(hash.slice(1))?.scrollIntoView({ block: "center" }), 100);
+    return () => clearTimeout(timer);
+  }, [hash]);
   const [kept, setKept] = useState(false);
   useEffect(() => {
     isKept().then(setKept);
@@ -165,6 +173,8 @@ export function SettingsPage() {
         </Card>
 
         <ChatSettings />
+
+        <ConnectionCheck />
 
         <InstallSettings />
 

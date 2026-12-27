@@ -28,6 +28,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build && node scripts/postbuild-seo.mjs",
     "lint": "oxlint",
+    "test": "node --import ./tests/setup.mjs --test \"tests/*.test.ts\"",
     "preview": "vite preview"
   },
   "dependencies": {
