@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Button } from "@/components/ui/Button";
+import { getPref } from "@/utils/preferences";
+import { localNetworkOn } from "@/services/webrtc/localNetwork";
 import { db } from "@/services/storage/db";
 import { profileKey } from "@/utils/chatName";
 import { safetyCode } from "@/services/contacts/certificate";
@@ -67,7 +69,7 @@ export function ContactStatus({ conversationId, connected }: { conversationId: s
   }
 
   if (connected) {
-    if (!code) return null;
+    if (!code || getPref("safety", "on") !== "on") return null;
     return (
       <p className="border-b border-border px-4 py-1.5 text-center text-[11px] text-text-tertiary">
         Safety code {code}. It should match on their screen.
@@ -88,6 +90,15 @@ export function ContactStatus({ conversationId, connected }: { conversationId: s
       >
         {retrying ? "Trying…" : "Reconnect now"}
       </button>
+      {waitingLong && !localNetworkOn() && (
+        <p>
+          On the same Wi-Fi or hotspot?{" "}
+          <button className="text-accent underline" onClick={() => navigate("/settings")}>
+            Turn on local network
+          </button>{" "}
+          on both devices.
+        </p>
+      )}
       {waitingLong && (
         <p>
           If you both have Telepathy open, the network may be blocking a direct connection.{" "}

@@ -4,6 +4,7 @@ import { ArrowLeft, LogIn, AlertTriangle } from "lucide-react";
 import { db } from "@/services/storage/db";
 import { WebRTCService } from "@/services/webrtc/WebRTCService";
 import { registerConnection, removeConnection } from "@/services/webrtc/activeConnections";
+import { loadCertificate } from "@/services/contacts/certificate";
 import { bindSession } from "@/services/contacts/session";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Button } from "@/components/ui/Button";
@@ -24,17 +25,20 @@ export function JoinRoomPage() {
   useEffect(() => {
     let cancelled = false;
     let opened = false;
-    const service = new WebRTCService();
-    serviceRef.current = service;
     const id = conversationIdRef.current;
-    registerConnection(id, service);
-
-    service.onOpen(async () => {
+    loadCertificate().then(() => {
       if (cancelled) return;
-      opened = true;
-      await db.conversations.add({ id, peerNickname: "Connecting…", sharedInterests: [], startedAt: Date.now() });
-      await bindSession(id, service);
-      navigate(`/chats/${id}`, { replace: true });
+      const service = new WebRTCService();
+      serviceRef.current = service;
+      registerConnection(id, service);
+
+      service.onOpen(async () => {
+        if (cancelled) return;
+        opened = true;
+        await db.conversations.add({ id, peerNickname: "Connecting…", sharedInterests: [], startedAt: Date.now() });
+        await bindSession(id, service);
+        navigate(`/chats/${id}`, { replace: true });
+      });
     });
 
     return () => {

@@ -91,11 +91,34 @@ let lastRestart = 0;
 export async function reconnectContacts(force = false) {
   if (!force && Date.now() - lastRestart < 5000) return;
   lastRestart = Date.now();
+  // After sleeping, a dead connection can still look alive.
+  if (!force) dropSilent();
   for (const c of await db.contacts.toArray()) {
     const link = links.get(c.id);
     if (!link || getConnection(c.conversationId)?.state === "connected") continue;
     links.delete(c.id);
     link.stop.then((stop) => stop());
+  }
+  await syncContacts();
+}
+
+/** Closes connections that no longer answer, then starts again for them. */
+async function dropSilent() {
+  if (getCall() || getGroupCall()) return;
+  const silent: string[] = [];
+  await Promise.all(
+    (await db.contacts.toArray()).map(async (c) => {
+      const service = getConnection(c.conversationId);
+      if (service?.state !== "connected" || (await service.probe())) return;
+      service.sendExt({ type: "renew" });
+      removeConnection(c.conversationId);
+      silent.push(c.id);
+    }),
+  );
+  if (!silent.length) return;
+  for (const id of silent) {
+    links.get(id)?.stop.then((stop) => stop());
+    links.delete(id);
   }
   await syncContacts();
 }
@@ -157,7 +180,7 @@ async function takeOver(conversationId: string, peerId: string) {
   await db.contacts.bulkDelete(old.map((c) => c.id));
 }
 
-async function remember(peerId: string, secret: string, conversationId: string, service: WebRTCService) {
+export async function remember(peerId: string, secret: string, conversationId: string, service: WebRTCService) {
   held.delete(peerId);
   await rememberOwnFingerprint(service);
   const { remote } = service.fingerprints();

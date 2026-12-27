@@ -1,16 +1,20 @@
 import { nextConnectionState, type ConnectionEvent, type ConnectionState } from "@/services/connection/connectionState";
 import { encodeSignal, decodeSignal } from "./signal";
+import { filterLocal } from "./localNetwork";
 import { iceServers } from "./ice";
 import { getCertificate, fingerprintOf } from "@/services/contacts/certificate";
 import { receiveFiles, sendFileOverChannel, type ReceivedFile } from "./fileTransfer";
 
 
 const CONTROL_MARKER = "__telepathy_control__";
+const PROBE_MS = 4000;
+const SETTLE_MS = 500;
 
 type ControlMessage =
   | { marker: typeof CONTROL_MARKER; kind: "sdp"; sdpType: "offer" | "answer"; description: RTCSessionDescriptionInit }
   | { marker: typeof CONTROL_MARKER; kind: "call-end" }
   | { marker: typeof CONTROL_MARKER; kind: "typing" }
+  | { marker: typeof CONTROL_MARKER; kind: "ping" | "pong" }
   | { marker: typeof CONTROL_MARKER; kind: "call"; action: CallAction; video: boolean }
   | { marker: typeof CONTROL_MARKER; kind: "chat"; id: string; text: string; isCode: boolean }
   | { marker: typeof CONTROL_MARKER; kind: "ack"; id: string }
@@ -99,6 +103,8 @@ export class WebRTCService {
   private callEndHandlers = new Set<VoidHandler>();
   private typingHandlers = new Set<VoidHandler>();
   private lastTypingSent = 0;
+  private answersPing = false;
+  private lastPong = 0;
   /** Messages that arrive before anything is listening yet — e.g. in the
    * gap between a room-creation flow completing and the chat view mounting
    * and subscribing — are queued here rather than dropped. */
@@ -205,7 +211,7 @@ export class WebRTCService {
 
   private handlePcState() {
     const cs = this.pc.connectionState;
-    if (cs === "connected") this.setState("connection_established");
+    if (cs === "connected") this.setState(this._state === "reconnecting" ? "reconnect_succeeded" : "connection_established");
     else if (cs === "disconnected") this.setState("connection_lost");
     else if (cs === "failed") this.setState(this._state === "reconnecting" ? "reconnect_failed" : "connection_lost");
     else if (cs === "closed") this.setState("close");
@@ -222,7 +228,10 @@ export class WebRTCService {
       if (this.messageHandlers.size === 0) this.pendingMessages.push(e.data);
       else this.messageHandlers.forEach((h) => h(e.data));
     };
-    channel.onopen = () => this.openHandlers.forEach((h) => h());
+    channel.onopen = () => {
+      this.sendControl({ marker: CONTROL_MARKER, kind: "ping" });
+      this.openHandlers.forEach((h) => h());
+    };
     // Arrives well before ICE notices, when the other side closes the app.
     channel.onclose = () => this.setState("close");
   }
@@ -232,6 +241,15 @@ export class WebRTCService {
     receiveFiles(channel, (file) => {
       this.files.emit(file);
     });
+  }
+
+  /** Resolves false if the other side no longer answers. Older versions never
+   * answer, so they are taken to be there. */
+  probe(): Promise<boolean> {
+    if (!this.answersPing) return Promise.resolve(true);
+    const before = this.lastPong;
+    this.sendControl({ marker: CONTROL_MARKER, kind: "ping" });
+    return new Promise((resolve) => setTimeout(() => resolve(this.lastPong !== before), PROBE_MS));
   }
 
   /** Call once what they sent is safely stored; until then they keep it. */
@@ -392,6 +410,12 @@ export class WebRTCService {
       this.removals.emit(String(message.target));
       return;
     }
+    if (message.kind === "ping" || message.kind === "pong") {
+      this.answersPing = true;
+      if (message.kind === "ping") this.sendControl({ marker: CONTROL_MARKER, kind: "pong" });
+      else this.lastPong++;
+      return;
+    }
     if (message.kind === "edit") {
       this.edits.emit({ target: String(message.target), text: String(message.text) });
       return;
@@ -416,13 +440,13 @@ export class WebRTCService {
         // Both sides offered at once: the host keeps its offer, the other
         // side drops its own (setRemoteDescription rolls it back).
         if (this.isHost && (this.negotiating || this.pc.signalingState !== "stable")) return;
-        await this.pc.setRemoteDescription(message.description);
+        await this.pc.setRemoteDescription(filterLocal(message.description));
         const answer = await this.pc.createAnswer();
         await this.pc.setLocalDescription(answer);
         await this.waitForIceGatheringComplete();
-        this.sendControl({ marker: CONTROL_MARKER, kind: "sdp", sdpType: "answer", description: this.pc.localDescription! });
+        this.sendControl({ marker: CONTROL_MARKER, kind: "sdp", sdpType: "answer", description: filterLocal(this.pc.localDescription!) });
       } else if (this.pc.signalingState === "have-local-offer") {
-        await this.pc.setRemoteDescription(message.description);
+        await this.pc.setRemoteDescription(filterLocal(message.description));
       }
     }
   }
@@ -438,7 +462,7 @@ export class WebRTCService {
       await this.pc.setLocalDescription(offer);
       await this.waitForIceGatheringComplete();
       if (this.pc.signalingState === "have-local-offer") {
-        this.sendControl({ marker: CONTROL_MARKER, kind: "sdp", sdpType: "offer", description: this.pc.localDescription! });
+        this.sendControl({ marker: CONTROL_MARKER, kind: "sdp", sdpType: "offer", description: filterLocal(this.pc.localDescription!) });
       }
     } finally {
       this.negotiating = false;
@@ -448,14 +472,23 @@ export class WebRTCService {
   private waitForIceGatheringComplete(): Promise<void> {
     if (this.pc.iceGatheringState === "complete") return Promise.resolve();
     return new Promise((resolve) => {
-      const check = () => {
-        if (this.pc.iceGatheringState === "complete") {
-          this.pc.removeEventListener("icegatheringstatechange", check);
-          resolve();
-        }
+      let early: ReturnType<typeof setTimeout> | undefined;
+      const done = () => {
+        clearTimeout(early);
+        clearTimeout(cap);
+        this.pc.removeEventListener("icegatheringstatechange", check);
+        this.pc.removeEventListener("icecandidate", found);
+        resolve();
       };
+      const check = () => this.pc.iceGatheringState === "complete" && done();
+      // An internet or relay address is what was slow to get; allow a moment
+      // for its companions and go.
+      const found = (e: RTCPeerConnectionIceEvent) => {
+        if (!early && / typ (srflx|relay)/.test(e.candidate?.candidate ?? "")) early = setTimeout(done, SETTLE_MS);
+      };
+      const cap = setTimeout(done, 2500); // what has been found by now is nearly always enough
       this.pc.addEventListener("icegatheringstatechange", check);
-      setTimeout(resolve, 2500); // what has been found by now is nearly always enough
+      this.pc.addEventListener("icecandidate", found);
     });
   }
 
@@ -470,7 +503,7 @@ export class WebRTCService {
     await this.pc.setLocalDescription(offer);
     this.setState("begin_negotiating");
     await this.waitForIceGatheringComplete();
-    return encodeSignal({ type: "offer", description: this.pc.localDescription! });
+    return encodeSignal({ type: "offer", description: filterLocal(this.pc.localDescription!) });
   }
 
   /** Joiner side: accept a host's offer code, return an answer code to send back. */
@@ -483,19 +516,19 @@ export class WebRTCService {
       else this.wireChannel(e.channel);
     };
     this.setState("begin_connecting");
-    await this.pc.setRemoteDescription(payload.description);
+    await this.pc.setRemoteDescription(filterLocal(payload.description));
     const answer = await this.pc.createAnswer();
     await this.pc.setLocalDescription(answer);
     this.setState("begin_negotiating");
     await this.waitForIceGatheringComplete();
-    return encodeSignal({ type: "answer", description: this.pc.localDescription! });
+    return encodeSignal({ type: "answer", description: filterLocal(this.pc.localDescription!) });
   }
 
   /** Host side: complete the handshake with the joiner's answer code. */
   async acceptAnswer(answerCode: string): Promise<void> {
     const payload = decodeSignal(answerCode);
     if (payload.type !== "answer") throw new Error("That's an offer code — you need the other person's answer code instead.");
-    await this.pc.setRemoteDescription(payload.description);
+    await this.pc.setRemoteDescription(filterLocal(payload.description));
   }
 
   send(text: string) {

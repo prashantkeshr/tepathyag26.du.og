@@ -1,3 +1,4 @@
+import { getPref } from "@/utils/preferences";
 import { db } from "@/services/storage/db";
 /** Tells the user about something in a chat they aren't looking at: a system
  * notification if the app is in the background, otherwise an in-app card. */
@@ -24,7 +25,7 @@ export const isViewing = (conversationId: string) =>
 export async function raiseAlert(alert: Alert) {
   if ((await db.conversations.get(alert.conversationId).catch(() => undefined))?.muted) return;
   if (document.hidden && "Notification" in window && Notification.permission === "granted") {
-    const body = alert.text.slice(0, 80);
+    const body = getPref("preview", "on") === "on" ? alert.text.slice(0, 80) : "Something new arrived";
     // Phones only allow notifications through the service worker.
     const worker = await navigator.serviceWorker?.getRegistration().catch(() => undefined);
     try {

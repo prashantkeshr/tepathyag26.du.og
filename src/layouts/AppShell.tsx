@@ -5,6 +5,7 @@ import { db } from "@/services/storage/db";
 import { keepData } from "@/services/storage/persist";
 import { readInvite } from "@/features/connect/invite";
 import { reconnectContacts, syncContacts } from "@/services/contacts/contacts";
+import { connectedServices } from "@/services/webrtc/activeConnections";
 import { LiveLayer } from "@/layouts/LiveLayer";
 import { Sidebar } from "@/layouts/Sidebar";
 import { MobileTopBar, BottomNav } from "@/layouts/MobileChrome";
@@ -45,10 +46,13 @@ export function AppShell() {
       if (n) keepData();
     });
     const wake = () => !document.hidden && navigator.onLine && reconnectContacts();
+    const leave = () => connectedServices().forEach(([, s]) => s.sendExt({ type: "renew" }));
+    window.addEventListener("pagehide", leave);
     window.addEventListener("online", wake);
     window.addEventListener("pageshow", wake);
     document.addEventListener("visibilitychange", wake);
     return () => {
+      window.removeEventListener("pagehide", leave);
       window.removeEventListener("online", wake);
       window.removeEventListener("pageshow", wake);
       document.removeEventListener("visibilitychange", wake);

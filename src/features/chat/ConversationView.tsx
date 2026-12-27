@@ -8,6 +8,8 @@ import { ChatHeader } from "@/features/chat/components/ChatHeader";
 import { MessageBubble } from "@/features/chat/components/MessageBubble";
 import { Composer } from "@/features/chat/components/Composer";
 import { ReportDialog } from "@/features/chat/components/ReportDialog";
+import { AddContactBar } from "@/features/chat/components/AddContactBar";
+import { getPref } from "@/utils/preferences";
 import { ContactStatus } from "@/features/chat/components/ContactStatus";
 import { startCall } from "@/services/calls/calls";
 import { SendPreview } from "@/features/chat/components/SendPreview";
@@ -49,7 +51,7 @@ function Conversation({ id }: { id: string }) {
   const conversation = useLiveQuery(async () => (await db.conversations.get(id)) ?? null, [id]);
   const messages = useLiveQuery(() => db.messages.where("conversationId").equals(id).sortBy("createdAt"), [id], []);
   const contactId = useLiveQuery(async () => (await db.contacts.where("conversationId").equals(id).first())?.id, [id]);
-  const isContact = useLiveQuery(async () => (await db.contacts.where("conversationId").equals(id).count()) > 0, [id], false);
+  const isContact = useLiveQuery(async () => (await db.contacts.where("conversationId").equals(id).count()) > 0, [id]);
   // Keep the newest message in view.
   const endRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -411,6 +413,7 @@ function Conversation({ id }: { id: string }) {
       />
 
       <ContactStatus conversationId={id} connected={liveState === "connected"} />
+      {isContact === false && <AddContactBar conversationId={id} connected={liveState === "connected"} onConnectHere={() => setConnectHere(true)} />}
 
       {searchOpen && (
         <div className="flex items-center gap-2 border-b border-border bg-surface-2 px-4 py-2">
@@ -474,7 +477,7 @@ function Conversation({ id }: { id: string }) {
         value={value}
         onChange={(next) => {
           setValue(next);
-          if (next) getConnection(id)?.sendTyping();
+          if (next && getPref("typing", "on") === "on") getConnection(id)?.sendTyping();
         }}
         onSend={send}
         replyTo={replyToMessage}

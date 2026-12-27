@@ -2,6 +2,8 @@
 import { db } from "@/services/storage/db";
 import { onGroupCallSignal } from "@/services/calls/groupCall";
 import { raiseAlert } from "@/services/alerts/alerts";
+import { onAddMessage } from "@/services/contacts/addContact";
+import { remember } from "@/services/contacts/contacts";
 import { receiveHistory } from "@/services/contacts/history";
 import { receiveStatus, sendMyStatuses } from "./status";
 import { deliverTo, receiveSocial } from "./groups";
@@ -10,6 +12,8 @@ import type { WebRTCService } from "@/services/webrtc/WebRTCService";
 export async function bindSocial(conversationId: string, service: WebRTCService) {
   const contact = () => db.contacts.where("conversationId").equals(conversationId).first();
   service.ext.on(async (body) => {
+    // The one thing accepted from someone who isn't a contact yet.
+    if (body.type === "add-ask" || body.type === "add-yes") return onAddMessage(conversationId, body, service, remember);
     // Everything else is only accepted from a saved contact.
     const from = await contact();
     if (!from) return;

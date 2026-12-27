@@ -22,7 +22,7 @@ export function RequestScreen({ request }: { request: ContactRequest }) {
         <Avatar name={request.name} src={request.avatar} size="xl" className="mx-auto" />
         <div>
           <p className="break-words text-lg font-semibold text-text-primary">{request.name}</p>
-          <p className="text-sm text-text-secondary">wants to connect with you</p>
+          <p className="text-sm text-text-secondary">{only?.reason === "add" ? "wants to add you as a contact" : "wants to connect with you"}</p>
         </div>
         {request.safety && (
           <p className="rounded-xl bg-surface-3 px-3 py-2 text-sm text-text-secondary">
@@ -30,7 +30,8 @@ export function RequestScreen({ request }: { request: ContactRequest }) {
             <span className="block text-xs">Their screen should show the same.</span>
           </p>
         )}
-        {only && (
+        {only?.reason === "add" && <p className="text-[13px] text-text-secondary">You'll reconnect by yourselves whenever you both have Telepathy open.</p>}
+        {only && only.reason !== "add" && (
           <p role="alert" className="rounded-xl bg-danger-muted px-3 py-2 text-left text-[13px] text-text-primary">
             {only.reason === "reconnect" ? `You made that code to reconnect ${only.name}, but this isn't the device you had for them.` : `This claims to be ${only.name}, but its key is different.`}{" "}
             Accept only if you're sure it's them: a new phone, or a cleared browser.
@@ -49,7 +50,7 @@ export function RequestScreen({ request }: { request: ContactRequest }) {
             </select>
           </label>
         )}
-        {replace && (
+        {replace && only?.reason !== "add" && (
           <label className="flex items-center gap-2 text-left text-[13px] text-text-secondary">
             <input type="checkbox" checked={history} onChange={(e) => setHistory(e.target.checked)} />
             Send them the last 100 messages of that chat
@@ -59,8 +60,8 @@ export function RequestScreen({ request }: { request: ContactRequest }) {
           <Button variant="outline" className="flex-1" onClick={() => request.answer(null)}>
             Decline
           </Button>
-          <Button className="flex-1" onClick={() => request.answer({ replace: replace || undefined, sendHistory: !!replace && history })}>
-            {only ? `It's ${only.name}` : "Accept"}
+          <Button className="flex-1" onClick={() => request.answer({ replace: replace || undefined, sendHistory: !!replace && only?.reason !== "add" && history })}>
+            {only && only.reason !== "add" ? `It's ${only.name}` : "Accept"}
           </Button>
         </div>
       </div>

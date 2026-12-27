@@ -4,6 +4,7 @@ import { ArrowLeft, DoorOpen, AlertTriangle } from "lucide-react";
 import { db } from "@/services/storage/db";
 import { WebRTCService } from "@/services/webrtc/WebRTCService";
 import { registerConnection, removeConnection, getConnection } from "@/services/webrtc/activeConnections";
+import { loadCertificate } from "@/services/contacts/certificate";
 import { bindSession } from "@/services/contacts/session";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Button } from "@/components/ui/Button";
@@ -23,22 +24,25 @@ export function HostRoomPage() {
   useEffect(() => {
     let cancelled = false;
     let opened = false;
-    const service = new WebRTCService();
     const id = conversationIdRef.current;
-    registerConnection(id, service);
-
-    service.onOpen(async () => {
+    loadCertificate().then(() => {
       if (cancelled) return;
-      opened = true;
-      await db.conversations.add({ id, peerNickname: "Connecting…", sharedInterests: [], startedAt: Date.now() });
-      await bindSession(id, service);
-      navigate(`/chats/${id}`, { replace: true });
-    });
+      const service = new WebRTCService();
+      registerConnection(id, service);
 
-    service
-      .createOffer()
-      .then((code) => !cancelled && setOfferCode(code))
-      .catch((e: Error) => !cancelled && setError(e.message));
+      service.onOpen(async () => {
+        if (cancelled) return;
+        opened = true;
+        await db.conversations.add({ id, peerNickname: "Connecting…", sharedInterests: [], startedAt: Date.now() });
+        await bindSession(id, service);
+        navigate(`/chats/${id}`, { replace: true });
+      });
+
+      service
+        .createOffer()
+        .then((code) => !cancelled && setOfferCode(code))
+        .catch((e: Error) => !cancelled && setError(e.message));
+    });
 
     return () => {
       cancelled = true;

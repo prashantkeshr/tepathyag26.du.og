@@ -210,6 +210,10 @@ export async function bindSession(conversationId: string, service: WebRTCService
       });
   });
   attachCalls(conversationId, service);
+  // Send what piled up while a shaky connection was away.
+  service.onStateChange((state) => {
+    if (state === "connected") flushOutbox(conversationId, service).then(() => flushChanges(conversationId, service));
+  });
   // Not awaited: it may be sending files.
   bindSocial(conversationId, service);
 

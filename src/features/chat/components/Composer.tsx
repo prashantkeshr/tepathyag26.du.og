@@ -1,3 +1,4 @@
+import { getPref } from "@/utils/preferences";
 import { useRef, useState } from "react";
 import { Send, X, Code2, Paperclip, Mic, Trash2, Camera, Smile, Image, FileText, QrCode } from "lucide-react";
 import { useDismiss } from "@/hooks/useDismiss";
@@ -161,7 +162,7 @@ export function Composer({
                 onSendFiles(files);
               }}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
+                if (e.key === "Enter" && !e.shiftKey && getPref("enter-sends", "on") === "on") {
                   e.preventDefault();
                   send();
                 }

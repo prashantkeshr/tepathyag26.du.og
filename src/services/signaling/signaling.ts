@@ -37,6 +37,8 @@ export const mqttSignaling: SignalingFactory = (room, onMessage, onReady) => {
         clientId: `tp-${crypto.randomUUID().slice(0, 18)}`,
         connectTimeout: 8000,
         reconnectPeriod: 4000,
+        // Notices a socket that died while the device slept.
+        keepalive: 20,
       });
       clients.push(client);
       client.on("connect", () => {

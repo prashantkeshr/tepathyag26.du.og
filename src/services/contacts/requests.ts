@@ -13,7 +13,7 @@ export interface ContactRequest {
   /** Six digits that should match what their screen shows. */
   safety?: string;
   /** Why it can only be this chat: a reconnect code, or a familiar id. */
-  only?: { conversationId: string; name: string; reason: "reconnect" | "changed" };
+  only?: { conversationId: string; name: string; reason: "reconnect" | "changed" | "add" };
   answer: (decision: Decision | null) => void;
 }
 

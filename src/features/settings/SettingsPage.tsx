@@ -1,3 +1,4 @@
+import { ChatSettings } from "./ChatSettings";
 import { isKept, keepData } from "@/services/storage/persist";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -162,6 +163,8 @@ export function SettingsPage() {
             Clear local data
           </Button>
         </Card>
+
+        <ChatSettings />
 
         <InstallSettings />
 
