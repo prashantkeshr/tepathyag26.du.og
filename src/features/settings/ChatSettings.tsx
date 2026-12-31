@@ -1,7 +1,7 @@
 import { MessageSquare, Network } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { getPref, setPref } from "@/utils/preferences";
-import { LocalNetworkToggle } from "@/features/connect/LocalNetworkToggle";
+import { NetworkModePicker } from "@/features/connect/NetworkModePicker";
 import { Toggle } from "./Toggle";
 
 const choices = [
@@ -28,7 +28,7 @@ export function ChatSettings() {
           <Network className="size-4 text-text-tertiary" />
           <h2 className="text-sm font-semibold text-text-primary">Connection</h2>
         </div>
-        <LocalNetworkToggle />
+        <NetworkModePicker />
       </Card>
     </>
   );

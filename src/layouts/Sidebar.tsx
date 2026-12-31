@@ -101,7 +101,7 @@ export function Sidebar({ onOpenCommandPalette }: { onOpenCommandPalette: () => 
               {profile?.displayName || "Your profile"}
             </p>
             <p className="truncate text-xs text-text-tertiary">
-              {profile ? "Edit profile" : "Local only"}
+              {profile ? "Edit profile" : "On this device"}
             </p>
           </div>
         </NavLink>

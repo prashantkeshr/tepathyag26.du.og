@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Button } from "@/components/ui/Button";
 import { getPref } from "@/utils/preferences";
-import { localNetworkOn } from "@/services/webrtc/localNetwork";
+import { networkMode } from "@/services/webrtc/networkMode";
 import { db } from "@/services/storage/db";
 import { profileKey } from "@/utils/chatName";
 import { safetyCode } from "@/services/contacts/certificate";
@@ -90,11 +90,11 @@ export function ContactStatus({ conversationId, connected }: { conversationId: s
       >
         {retrying ? "Trying…" : "Reconnect now"}
       </button>
-      {waitingLong && !localNetworkOn() && (
+      {waitingLong && networkMode() !== "auto" && (
         <p>
-          On the same Wi-Fi or hotspot?{" "}
+          {networkMode() === "local" ? "Local only needs both devices on the same Wi-Fi. " : "On the same Wi-Fi or hotspot? "}
           <button className="text-accent underline" onClick={() => navigate("/settings")}>
-            Turn on local network
+            Choose Auto
           </button>{" "}
           on both devices.
         </p>

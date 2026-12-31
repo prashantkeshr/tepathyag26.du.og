@@ -123,6 +123,24 @@ async function dropSilent() {
   await syncContacts();
 }
 
+/** Connects everyone afresh, so a new network mode takes effect at once.
+ * Returns false during a call, which is left alone. */
+export async function rebuildConnections() {
+  if (getCall() || getGroupCall()) return false;
+  for (const c of await db.contacts.toArray()) {
+    const service = getConnection(c.conversationId);
+    if (service?.state !== "connected") continue;
+    service.sendExt({ type: "renew" });
+    removeConnection(c.conversationId);
+  }
+  for (const [id, link] of links) {
+    link.stop.then((stop) => stop());
+    links.delete(id);
+  }
+  await syncContacts();
+  return true;
+}
+
 const WAIT_MS = 9000;
 
 /** What the refresh buttons do. Asking for one chat rebuilds its connection even

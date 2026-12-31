@@ -90,7 +90,7 @@ It's designed as a serious alternative to old-style anonymous video-chat sites: 
 - **Quick reconnect** — refresh buttons in chats, the chat list, contacts and home to reconnect at once, plus paste-to-connect.
 - **Reliability** — asks the browser to keep your data, tells you when an update is ready, recovers from crashes, and confirms delivery only after saving.
 - **Fast reconnect** — contacts find each other again within seconds, and any one-to-one chat can be added as a contact.
-- **Local network option** — off by default; turn it on on both devices to connect over the same Wi-Fi or hotspot.
+- **Network modes** — Auto, Internet only (default) or Local only, chosen on the home screen.
 - **Connection check and backup reminder** — see why two devices can't connect, and get a nudge to keep a backup.
 - **Tests** — `npm test` checks pairing, reconnecting and delivery; publishing stops if one fails.
 - **Media sharing** — photos, videos, files (up to 500 MB) and voice messages over a dedicated data channel, chunked and SHA-256 verified, with delivery ticks. Received files are never opened automatically; SVG/HTML are download-only. *Not yet tested between two separate devices.*

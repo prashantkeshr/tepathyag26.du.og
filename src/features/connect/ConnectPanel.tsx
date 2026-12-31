@@ -1,4 +1,4 @@
-import { LocalNetworkToggle } from "./LocalNetworkToggle";
+import { NetworkModePicker } from "./NetworkModePicker";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useNavigate } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -297,9 +297,7 @@ export function ConnectPanel({ initialMode = "show", invite }: { initialMode?: C
         </form>
       )}
 
-      <div className="rounded-xl border border-border px-3 py-1">
-        <LocalNetworkToggle />
-      </div>
+      <NetworkModePicker className="rounded-xl border border-border px-3 py-2" />
 
       <p className="text-center text-xs text-text-tertiary">
         Your devices find each other through public MQTT brokers, which only see encrypted setup data. Nobody is added

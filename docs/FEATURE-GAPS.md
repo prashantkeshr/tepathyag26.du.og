@@ -14,7 +14,8 @@ Their limits:
 - Group messages have no reactions, editing or delete-for-everyone, and ticks mean sent or reached everyone.
 - A transfer resumes only if the receiving app stayed open.
 - A group call can be joined only while it rings.
-- With local network off (the default), two devices on the same Wi-Fi connect only if the router allows reaching its own internet address.
+- In Internet only (the default), two devices on the same Wi-Fi connect only if the router allows reaching its own internet address.
+- Local only still uses public servers to find each other; only traffic between the devices stays local.
 - Someone approved back on a new device gets text history only, and isn't returned to their old groups.
 - A blocked person on a new device looks like a stranger; decline their request.
 

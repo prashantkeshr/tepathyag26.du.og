@@ -1,6 +1,6 @@
 import { nextConnectionState, type ConnectionEvent, type ConnectionState } from "@/services/connection/connectionState";
 import { encodeSignal, decodeSignal } from "./signal";
-import { filterLocal } from "./localNetwork";
+import { filterRoutes } from "./networkMode";
 import { iceServers } from "./ice";
 import { getCertificate, fingerprintOf } from "@/services/contacts/certificate";
 import { receiveFiles, sendFileOverChannel, type ReceivedFile } from "./fileTransfer";
@@ -440,13 +440,13 @@ export class WebRTCService {
         // Both sides offered at once: the host keeps its offer, the other
         // side drops its own (setRemoteDescription rolls it back).
         if (this.isHost && (this.negotiating || this.pc.signalingState !== "stable")) return;
-        await this.pc.setRemoteDescription(filterLocal(message.description));
+        await this.pc.setRemoteDescription(filterRoutes(message.description));
         const answer = await this.pc.createAnswer();
         await this.pc.setLocalDescription(answer);
         await this.waitForIceGatheringComplete();
-        this.sendControl({ marker: CONTROL_MARKER, kind: "sdp", sdpType: "answer", description: filterLocal(this.pc.localDescription!) });
+        this.sendControl({ marker: CONTROL_MARKER, kind: "sdp", sdpType: "answer", description: filterRoutes(this.pc.localDescription!) });
       } else if (this.pc.signalingState === "have-local-offer") {
-        await this.pc.setRemoteDescription(filterLocal(message.description));
+        await this.pc.setRemoteDescription(filterRoutes(message.description));
       }
     }
   }
@@ -462,7 +462,7 @@ export class WebRTCService {
       await this.pc.setLocalDescription(offer);
       await this.waitForIceGatheringComplete();
       if (this.pc.signalingState === "have-local-offer") {
-        this.sendControl({ marker: CONTROL_MARKER, kind: "sdp", sdpType: "offer", description: filterLocal(this.pc.localDescription!) });
+        this.sendControl({ marker: CONTROL_MARKER, kind: "sdp", sdpType: "offer", description: filterRoutes(this.pc.localDescription!) });
       }
     } finally {
       this.negotiating = false;
@@ -503,7 +503,7 @@ export class WebRTCService {
     await this.pc.setLocalDescription(offer);
     this.setState("begin_negotiating");
     await this.waitForIceGatheringComplete();
-    return encodeSignal({ type: "offer", description: filterLocal(this.pc.localDescription!) });
+    return encodeSignal({ type: "offer", description: filterRoutes(this.pc.localDescription!) });
   }
 
   /** Joiner side: accept a host's offer code, return an answer code to send back. */
@@ -516,19 +516,19 @@ export class WebRTCService {
       else this.wireChannel(e.channel);
     };
     this.setState("begin_connecting");
-    await this.pc.setRemoteDescription(filterLocal(payload.description));
+    await this.pc.setRemoteDescription(filterRoutes(payload.description));
     const answer = await this.pc.createAnswer();
     await this.pc.setLocalDescription(answer);
     this.setState("begin_negotiating");
     await this.waitForIceGatheringComplete();
-    return encodeSignal({ type: "answer", description: filterLocal(this.pc.localDescription!) });
+    return encodeSignal({ type: "answer", description: filterRoutes(this.pc.localDescription!) });
   }
 
   /** Host side: complete the handshake with the joiner's answer code. */
   async acceptAnswer(answerCode: string): Promise<void> {
     const payload = decodeSignal(answerCode);
     if (payload.type !== "answer") throw new Error("That's an offer code — you need the other person's answer code instead.");
-    await this.pc.setRemoteDescription(filterLocal(payload.description));
+    await this.pc.setRemoteDescription(filterRoutes(payload.description));
   }
 
   send(text: string) {

@@ -4,6 +4,7 @@ import { QrCode, ScanLine, Keyboard, ChevronRight } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
 import { chatName } from "@/utils/chatName";
 import { db } from "@/services/storage/db";
+import { NetworkModePicker } from "@/features/connect/NetworkModePicker";
 import { RefreshButton } from "@/features/connect/RefreshButton";
 import { BackupReminder } from "@/components/BackupReminder";
 import type { ConnectMode } from "@/features/connect/ConnectPanel";
@@ -26,6 +27,7 @@ export function ConnectHero() {
   return (
     <div className="mb-8 space-y-4">
       <BackupReminder />
+      <NetworkModePicker className="rounded-2xl border border-border bg-surface p-4" />
       <div className="grid gap-3 sm:grid-cols-3">
         {actions.map((a) => (
           <button

@@ -2,7 +2,7 @@
  * or shown, only whether each kind was found. */
 import { BROKERS } from "@/services/signaling/signaling";
 import { iceServers, getTurnServer } from "@/services/webrtc/ice";
-import { localNetworkOn } from "@/services/webrtc/localNetwork";
+import { networkMode } from "@/services/webrtc/networkMode";
 import { isKept } from "@/services/storage/persist";
 
 export interface CheckResult {
@@ -61,22 +61,26 @@ async function route(): Promise<CheckResult[]> {
   if (!("RTCPeerConnection" in window)) {
     return [{ label: "Direct connection", state: "bad", detail: "This browser can't make direct connections. Try Chrome, Edge, Firefox or Safari." }];
   }
+  const mode = networkMode();
   const found = await addresses();
+  if (mode === "local") {
+    return [
+      found.has("host")
+        ? { label: "Local network", state: "good", detail: "Local only is on. The other device must be on the same Wi-Fi, set to Local only or Auto." }
+        : { label: "Local network", state: "bad", detail: "No local address found. Join a Wi-Fi or hotspot, or choose Auto." },
+    ];
+  }
   const results: CheckResult[] = [
     found.has("srflx")
       ? { label: "Connecting over the internet", state: "good", detail: "Your network gave this device an internet address." }
       : {
           label: "Connecting over the internet",
           state: "bad",
-          detail: "No internet address found. A firewall or VPN may be blocking it. Try another network, or use local network on the same Wi-Fi.",
+          detail: "No internet address found. A firewall or VPN may be blocking it. Try another network, or Local only on the same Wi-Fi.",
         },
-    {
-      label: "Local network",
-      state: localNetworkOn() ? "good" : "warn",
-      detail: localNetworkOn()
-        ? "On. The other device needs it on too."
-        : "Off. Two devices on the same Wi-Fi may not connect; turn it on for both if your network allows it.",
-    },
+    mode === "auto"
+      ? { label: "Local network", state: "good", detail: "Auto is on, so it is used when both devices share it." }
+      : { label: "Local network", state: "warn", detail: "Internet only is on. Two devices on the same Wi-Fi may need Auto." },
   ];
   if (getTurnServer()) {
     results.push(

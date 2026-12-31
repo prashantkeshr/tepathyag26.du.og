@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { FakePeer, FakeChannel } from "./fakeRtc.mjs";
 import { WebRTCService } from "@/services/webrtc/WebRTCService";
-import { filterLocal, setLocalNetwork } from "@/services/webrtc/localNetwork";
+import { filterRoutes, networkMode, setNetworkMode } from "@/services/webrtc/networkMode";
 
 globalThis.RTCPeerConnection = FakePeer as never;
 
@@ -42,10 +42,25 @@ test("a ping is answered, and a goodbye closes at once", async () => {
   assert.equal(service.state, "closed");
 });
 
-test("local addresses are left out unless the setting is on", () => {
-  const sdp = "v=0\r\na=candidate:1 1 udp 2 abc.local 5000 typ host\r\na=candidate:2 1 udp 1 203.0.113.5 6000 typ srflx\r\n";
-  setLocalNetwork(false);
-  assert.equal(filterLocal({ type: "offer", sdp }).sdp, "v=0\r\na=candidate:2 1 udp 1 203.0.113.5 6000 typ srflx\r\n");
-  setLocalNetwork(true);
-  assert.equal(filterLocal({ type: "offer", sdp }).sdp, sdp);
+const line = (address: string, type: string) => `a=candidate:1 1 udp 1 ${address} 5000 typ ${type}\r\n`;
+const lan = line("abc.local", "host") + line("192.168.1.4", "host");
+const internet = line("2001:db8::7", "host") + line("203.0.113.5", "srflx");
+const routes = () => filterRoutes({ type: "offer", sdp: "v=0\r\n" + lan + internet }).sdp;
+
+test("internet only is the default, and the old switch being on means auto", () => {
+  localStorage.clear();
+  assert.equal(networkMode(), "internet");
+  localStorage.setItem("telepathy:local-network", "on");
+  assert.equal(networkMode(), "auto");
+  localStorage.clear();
+});
+
+test("each network mode keeps only its own routes", () => {
+  setNetworkMode("auto");
+  assert.equal(routes(), "v=0\r\n" + lan + internet);
+  setNetworkMode("internet");
+  assert.equal(routes(), "v=0\r\n" + line("203.0.113.5", "srflx"));
+  // A public address offered as a local one must not slip through.
+  setNetworkMode("local");
+  assert.equal(routes(), "v=0\r\n" + lan);
 });
