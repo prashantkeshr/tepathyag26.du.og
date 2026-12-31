@@ -7,8 +7,9 @@ import { linkPeer, type LinkPhase } from "./link";
 import { forgetReach, noteFailure, noteSignal } from "./reachability";
 import { keepData } from "@/services/storage/persist";
 import { bindSession } from "./session";
-import { getCall } from "@/services/calls/calls";
-import { getGroupCall } from "@/services/calls/groupCall";
+import { getCall, subscribeCall } from "@/services/calls/calls";
+import { idleRunner } from "@/services/calls/whenIdle";
+import { getGroupCall, subscribeGroupCall } from "@/services/calls/groupCall";
 import { safetyCode } from "./certificate";
 import { askApproval, setWaitingCode, type Decision } from "./requests";
 import { expectHistory, sendHistory } from "./history";
@@ -127,10 +128,7 @@ async function dropSilent() {
   await syncContacts();
 }
 
-/** Connects everyone afresh, so a new network mode takes effect at once.
- * Returns false during a call, which is left alone. */
-export async function rebuildConnections() {
-  if (getCall() || getGroupCall()) return false;
+async function rebuildNow() {
   for (const c of await db.contacts.toArray()) {
     const service = getConnection(c.conversationId);
     if (service?.state !== "connected") continue;
@@ -142,8 +140,16 @@ export async function rebuildConnections() {
     links.delete(id);
   }
   await syncContacts();
-  return true;
 }
+
+/** Connects everyone afresh, so a new network mode takes effect. A call is left
+ * alone and this happens when it ends; returns false then. */
+export const rebuildConnections = idleRunner(
+  () => Boolean(getCall() || getGroupCall()),
+  [subscribeCall, subscribeGroupCall],
+  rebuildNow,
+  1000,
+);
 
 const WAIT_MS = 9000;
 

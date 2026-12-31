@@ -27,8 +27,7 @@ export function networkMode(): NetworkMode {
   if (workDevice()) return "internet";
   const saved = getPref("network", "");
   if ((NETWORK_MODES as readonly string[]).includes(saved)) return saved as NetworkMode;
-  // Whoever had the earlier local network switch on keeps both routes.
-  return getPref("local-network", "off") === "on" ? "auto" : "internet";
+  return "internet";
 }
 
 export function setNetworkMode(mode: NetworkMode) {

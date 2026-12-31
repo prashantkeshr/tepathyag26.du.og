@@ -47,11 +47,11 @@ const lan = line("abc.local", "host") + line("192.168.1.4", "host");
 const internet = line("2001:db8::7", "host") + line("203.0.113.5", "srflx");
 const routes = () => filterRoutes({ type: "offer", sdp: "v=0\r\n" + lan + internet }).sdp;
 
-test("internet only is the default, and the old switch being on means auto", () => {
+test("internet only is the default, even if the old local network switch was on", () => {
   localStorage.clear();
   assert.equal(networkMode(), "internet");
   localStorage.setItem("telepathy:local-network", "on");
-  assert.equal(networkMode(), "auto");
+  assert.equal(networkMode(), "internet");
   localStorage.clear();
 });
 

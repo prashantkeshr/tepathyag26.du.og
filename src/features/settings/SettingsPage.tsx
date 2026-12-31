@@ -27,6 +27,7 @@ import { BackupSettings } from "@/features/settings/BackupSettings";
 import { InstallSettings } from "@/features/settings/InstallSettings";
 import { LookSettings } from "@/features/settings/LookSettings";
 import { RelaySettings } from "@/features/settings/RelaySettings";
+import { AdvancedSettings } from "@/features/settings/AdvancedSettings";
 import { syncContacts } from "@/services/contacts/contacts";
 
 function formatBytes(bytes: number) {
@@ -183,6 +184,8 @@ export function SettingsPage() {
         <AlertSettings />
 
         <RelaySettings />
+
+        <AdvancedSettings />
 
       </div>
 

@@ -10,9 +10,9 @@ export function WorkDeviceToggle() {
       label="This is a work device"
       hint="Keeps local connections off, even on other networks, until you turn this off."
       initial={workDevice()}
-      onChange={async (on) => {
+      onChange={(on) => {
         setWorkDevice(on);
-        if (!(await rebuildConnections())) show("This applies to connections after your call ends.", "info");
+        if (!rebuildConnections()) show("This applies to connections after your call ends.", "info");
       }}
     />
   );

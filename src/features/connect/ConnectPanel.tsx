@@ -1,4 +1,3 @@
-import { NetworkModePicker } from "./NetworkModePicker";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useNavigate } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -69,7 +68,7 @@ export function Progress({ phase, role }: { phase: LinkPhase; role: "host" | "gu
       {slow && (
         <p className="text-center text-xs text-text-tertiary">
           Taking longer than usual. Check that both devices are online and the code matches. On the same Wi-Fi or
-          hotspot, choose Auto on both; some networks block direct connections.
+          hotspot, both can choose Auto in Settings, under Advanced settings; some networks block direct connections.
         </p>
       )}
     </div>
@@ -297,7 +296,6 @@ export function ConnectPanel({ initialMode = "show", invite }: { initialMode?: C
         </form>
       )}
 
-      <NetworkModePicker className="rounded-xl border border-border px-3 py-2" />
 
       <p className="text-center text-xs text-text-tertiary">
         Your devices find each other through public MQTT brokers, which only see encrypted setup data. Nobody is added

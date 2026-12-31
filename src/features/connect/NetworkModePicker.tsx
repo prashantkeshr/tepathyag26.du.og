@@ -21,10 +21,10 @@ export function NetworkModePicker({ className }: { className?: string }) {
   const mode = useSyncExternalStore(subscribeNetwork, networkMode);
   const locked = useSyncExternalStore(subscribeNetwork, workDevice);
 
-  const change = async (next: NetworkMode) => {
+  const change = (next: NetworkMode) => {
     if (next === mode) return;
     setNetworkMode(next);
-    if (!(await rebuildConnections())) show("This applies to connections after your call ends.", "info");
+    if (!rebuildConnections()) show("This applies to connections after your call ends.", "info");
   };
 
   if (locked) {

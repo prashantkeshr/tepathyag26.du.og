@@ -2,8 +2,8 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
 import { advise, heardFrom, subscribeReach } from "@/services/contacts/reachability";
-import { reconnectContacts, rebuildConnections } from "@/services/contacts/contacts";
-import { networkMode, setNetworkMode, workDevice } from "@/services/webrtc/networkMode";
+import { reconnectContacts } from "@/services/contacts/contacts";
+import { networkMode, workDevice } from "@/services/webrtc/networkMode";
 
 /** What is stopping this contact from connecting, and what to do about it. */
 export function Unreachable({ contactId }: { contactId: string }) {
@@ -31,18 +31,10 @@ export function Unreachable({ contactId }: { contactId: string }) {
   return (
     <div role="status" className="space-y-1.5 border-b border-border px-4 py-2 text-center text-[12px] text-text-secondary">
       <p>Not connected. {advice.text}</p>
-      {advice.offerAuto && <p className="text-text-tertiary">Auto lets Telepathy reach devices on this network. At work, check that's allowed.</p>}
       <div className="flex flex-wrap items-center justify-center gap-3">
         {advice.offerAuto && (
-          <Button
-            size="sm"
-            onClick={() => {
-              setNetworkMode("auto");
-              setRetrying(true);
-              rebuildConnections();
-            }}
-          >
-            Use Auto
+          <Button size="sm" onClick={() => navigate("/settings#advanced")}>
+            Advanced settings
           </Button>
         )}
         <button className="font-semibold text-accent underline disabled:no-underline disabled:opacity-60" disabled={retrying} onClick={retry}>
