@@ -82,3 +82,16 @@ test("a lost offer is sent again within seconds", async () => {
   );
   assert.equal(result.inTime, true);
 });
+
+test("each side learns the other's network mode", async () => {
+  const signaling = room();
+  const heard: string[] = [];
+  const options = { secret: "m", signaling: signaling as never, createService: () => fakeService() as never, onConnected: () => {} };
+  const host = await linkPeer({ ...options, role: "host", onSignal: (mode) => heard.push(`host:${mode}`) });
+  const guest = await linkPeer({ ...options, role: "guest", onSignal: (mode) => heard.push(`guest:${mode}`) });
+  await new Promise((r) => setTimeout(r, 300));
+  host();
+  guest();
+  assert.ok(heard.includes("host:internet"), heard.join());
+  assert.ok(heard.includes("guest:internet"), heard.join());
+});

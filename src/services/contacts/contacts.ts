@@ -4,6 +4,7 @@ import type { ExtBody, WebRTCService } from "@/services/webrtc/WebRTCService";
 import { generateCode } from "@/services/signaling/crypto";
 import { deviceId } from "./identity";
 import { linkPeer, type LinkPhase } from "./link";
+import { forgetReach, noteFailure, noteSignal } from "./reachability";
 import { keepData } from "@/services/storage/persist";
 import { bindSession } from "./session";
 import { getCall } from "@/services/calls/calls";
@@ -74,7 +75,10 @@ export async function syncContacts() {
         role: deviceId() < c.id ? "host" : "guest",
         isLive: () => held.has(c.id) || getConnection(c.conversationId)?.state === "connected",
         accept: (peerId) => peerId === c.id && !held.has(c.id),
+        onSignal: (mode) => noteSignal(c.id, mode),
+        onFailed: () => noteFailure(c.id),
         onConnected: async (service) => {
+          forgetReach(c.id);
           await rememberOwnFingerprint(service);
           if (await sameIdentity(c.id, service)) await openConversation(c.conversationId, service);
           else service.close();

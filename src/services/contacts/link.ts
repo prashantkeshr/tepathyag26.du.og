@@ -6,6 +6,7 @@ import { mqttSignaling, type SignalingChannel, type SignalingFactory, type Signa
 import { WebRTCService } from "@/services/webrtc/WebRTCService";
 import { deviceId } from "./identity";
 import { loadCertificate } from "./certificate";
+import { NETWORK_MODES, networkMode, type NetworkMode } from "@/services/webrtc/networkMode";
 
 const RETRY_MS = 2000;
 const STALL_MS = 12000;
@@ -21,6 +22,10 @@ export interface LinkOptions {
   isLive?: () => boolean;
   accept?: (peerId: string) => boolean | Promise<boolean>;
   onConnected: (service: WebRTCService, peerId: string) => void;
+  /** Heard from them, with their network mode if their version says. */
+  onSignal?: (mode?: NetworkMode) => void;
+  /** An attempt to connect was given up. */
+  onFailed?: () => void;
   signaling?: SignalingFactory;
   createService?: () => WebRTCService;
 }
@@ -46,12 +51,16 @@ export async function linkPeer(options: LinkOptions): Promise<() => void> {
   let stopped = false;
   const since = Date.now();
 
+  /** Every message says who it is from and how this side may connect. */
+  const send = (message: SignalMessage) => channel?.send({ ...message, from: deviceId(), mode: networkMode() });
+
   const drop = () => {
     if (attempt && !attempt.opened) attempt.service?.close();
     attempt = null;
   };
 
   const start = (boot: string): Attempt => {
+    if (attempt?.service && !attempt.opened) options.onFailed?.();
     drop();
     attempt = { boot, startedAt: Date.now(), opened: false };
     return attempt;
@@ -70,6 +79,7 @@ export async function linkPeer(options: LinkOptions): Promise<() => void> {
     const { t, from, boot, code } = m;
     if (stopped || typeof from !== "string" || typeof boot !== "string") return;
     if (options.accept && !(await options.accept(from))) return;
+    options.onSignal?.(NETWORK_MODES.find((n) => n === m.mode));
     // The other side has just opened: ask now, not at the next tick.
     if (role === "guest" && t === "here") {
       // They started again, so what we're holding is dead even if it looks fine.
@@ -79,7 +89,7 @@ export async function linkPeer(options: LinkOptions): Promise<() => void> {
     if ((role === "host" && t === "join") || (role === "guest" && t === "offer")) options.onPhase?.("found");
     if (role === "host" && t === "join") {
       if (attempt?.boot === boot) {
-        if (attempt.offer) channel?.send({ t: "offer", from: deviceId(), boot, code: attempt.offer, since });
+        if (attempt.offer) send({ t: "offer", boot, code: attempt.offer, since });
         return;
       }
       const current = start(boot);
@@ -88,7 +98,7 @@ export async function linkPeer(options: LinkOptions): Promise<() => void> {
       const offer = await service.createOffer();
       if (attempt !== current) return;
       current.offer = offer;
-      channel?.send({ t: "offer", from: deviceId(), boot, code: offer, since });
+      send({ t: "offer", boot, code: offer, since });
     } else if (role === "host" && t === "answer" && attempt?.boot === boot && typeof code === "string") {
       await attempt.service?.acceptAnswer(code).catch(() => {}); // duplicate answer
     } else if (role === "guest" && t === "offer" && attempt?.boot === boot && !attempt.service && typeof code === "string") {
@@ -98,7 +108,7 @@ export async function linkPeer(options: LinkOptions): Promise<() => void> {
       watch(current, service, from);
       const answer = await service.createAnswer(code);
       current.answer = answer;
-      if (attempt === current) channel?.send({ t: "answer", from: deviceId(), boot, code: answer });
+      if (attempt === current) send({ t: "answer", boot, code: answer });
     }
   };
 
@@ -111,7 +121,7 @@ export async function linkPeer(options: LinkOptions): Promise<() => void> {
     },
     () => {
       if (!found) options.onPhase?.("waiting");
-      if (role === "host") channel?.send({ t: "here", from: deviceId(), boot: "", since });
+      if (role === "host") send({ t: "here", boot: "", since });
     },
   );
 
@@ -120,9 +130,9 @@ export async function linkPeer(options: LinkOptions): Promise<() => void> {
     const failed = attempt?.service?.state === "failed" || attempt?.service?.state === "closed";
     const stale = attempt && (attempt.opened || failed || (attempt.service && Date.now() - attempt.startedAt > STALL_MS));
     const current = !attempt || stale ? start(crypto.randomUUID()) : attempt;
-    if (!current.service) channel?.send({ t: "join", from: deviceId(), boot: current.boot });
+    if (!current.service) send({ t: "join", boot: current.boot });
     // The answer may have been lost on the way.
-    else if (current.answer && !current.opened) channel?.send({ t: "answer", from: deviceId(), boot: current.boot, code: current.answer });
+    else if (current.answer && !current.opened) send({ t: "answer", boot: current.boot, code: current.answer });
   };
   ask();
   const timer = setInterval(ask, RETRY_MS);

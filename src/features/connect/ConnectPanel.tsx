@@ -68,8 +68,8 @@ export function Progress({ phase, role }: { phase: LinkPhase; role: "host" | "gu
       </ol>
       {slow && (
         <p className="text-center text-xs text-text-tertiary">
-          Taking longer than usual. Check that both devices are online and the code matches. Some networks block
-          direct connections; you can add a relay server in Settings.
+          Taking longer than usual. Check that both devices are online and the code matches. On the same Wi-Fi or
+          hotspot, choose Auto on both; some networks block direct connections.
         </p>
       )}
     </div>

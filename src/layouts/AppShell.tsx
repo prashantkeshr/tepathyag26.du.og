@@ -48,11 +48,22 @@ export function AppShell() {
     const wake = () => !document.hidden && navigator.onLine && reconnectContacts();
     const leave = () => connectedServices().forEach(([, s]) => s.sendExt({ type: "renew" }));
     window.addEventListener("pagehide", leave);
+    // Only some browsers report the kind of network; "change" alone also fires
+    // for mere speed estimates.
+    const network = (navigator as Navigator & { connection?: EventTarget & { type?: string } }).connection;
+    let kind = network?.type;
+    const moved = () => {
+      if (network?.type === kind) return;
+      kind = network?.type;
+      setTimeout(wake, 1000);
+    };
+    network?.addEventListener("change", moved);
     window.addEventListener("online", wake);
     window.addEventListener("pageshow", wake);
     document.addEventListener("visibilitychange", wake);
     return () => {
       window.removeEventListener("pagehide", leave);
+      network?.removeEventListener("change", moved);
       window.removeEventListener("online", wake);
       window.removeEventListener("pageshow", wake);
       document.removeEventListener("visibilitychange", wake);
