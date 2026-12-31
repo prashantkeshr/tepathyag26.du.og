@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { FakePeer, FakeChannel } from "./fakeRtc.mjs";
 import { WebRTCService } from "@/services/webrtc/WebRTCService";
-import { filterRoutes, networkMode, setNetworkMode } from "@/services/webrtc/networkMode";
+import { filterRoutes, networkMode, setNetworkMode, setWorkDevice } from "@/services/webrtc/networkMode";
 
 globalThis.RTCPeerConnection = FakePeer as never;
 
@@ -63,4 +63,18 @@ test("each network mode keeps only its own routes", () => {
   // A public address offered as a local one must not slip through.
   setNetworkMode("local");
   assert.equal(routes(), "v=0\r\n" + lan);
+});
+
+test("a work device never offers or accepts a local address", () => {
+  setNetworkMode("auto");
+  setWorkDevice(true);
+  assert.equal(networkMode(), "internet");
+  assert.equal(routes(), "v=0\r\n" + line("203.0.113.5", "srflx"));
+  // Choosing another mode changes nothing while locked.
+  setNetworkMode("local");
+  assert.equal(networkMode(), "internet");
+  // A private address reported as public is left out too.
+  assert.equal(filterRoutes({ type: "offer", sdp: line("10.0.0.8", "srflx") }).sdp, "");
+  setWorkDevice(false);
+  assert.equal(networkMode(), "local");
 });

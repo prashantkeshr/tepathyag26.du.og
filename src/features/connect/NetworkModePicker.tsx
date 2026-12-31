@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useSyncExternalStore } from "react";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { useToast } from "@/components/ui/Toast";
 import { rebuildConnections } from "@/services/contacts/contacts";
-import { networkMode, setNetworkMode, type NetworkMode } from "@/services/webrtc/networkMode";
+import { networkMode, setNetworkMode, subscribeNetwork, workDevice, type NetworkMode } from "@/services/webrtc/networkMode";
 
 const options: { value: NetworkMode; label: string }[] = [
   { value: "auto", label: "Auto" },
@@ -18,14 +18,23 @@ const meaning: Record<NetworkMode, string> = {
 
 export function NetworkModePicker({ className }: { className?: string }) {
   const { show } = useToast();
-  const [mode, setMode] = useState(networkMode);
+  const mode = useSyncExternalStore(subscribeNetwork, networkMode);
+  const locked = useSyncExternalStore(subscribeNetwork, workDevice);
 
   const change = async (next: NetworkMode) => {
     if (next === mode) return;
     setNetworkMode(next);
-    setMode(next);
     if (!(await rebuildConnections())) show("This applies to connections after your call ends.", "info");
   };
+
+  if (locked) {
+    return (
+      <div className={className}>
+        <p className="mb-1 text-xs font-medium text-text-secondary">Connect using: Internet only</p>
+        <p className="text-xs text-text-tertiary">Locked because this is marked as a work device. Change it in Settings.</p>
+      </div>
+    );
+  }
 
   return (
     <div className={className}>

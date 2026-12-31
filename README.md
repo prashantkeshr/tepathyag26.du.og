@@ -90,6 +90,7 @@ It's designed as a serious alternative to old-style anonymous video-chat sites: 
 - **Quick reconnect** — refresh buttons in chats, the chat list, contacts and home to reconnect at once, plus paste-to-connect.
 - **Reliability** — asks the browser to keep your data, tells you when an update is ready, recovers from crashes, and confirms delivery only after saving.
 - **Fast reconnect** — contacts find each other again within seconds, and any one-to-one chat can be added as a contact.
+- **Work device lock** — keeps local connections off on a work laptop, whatever network it is on.
 - **Says why it isn't connecting** — tells you when a contact is away or your network modes clash, with a one-tap fix, and retries when you change networks.
 - **Network modes** — Auto, Internet only (default) or Local only, chosen on the home screen.
 - **Connection check and backup reminder** — see why two devices can't connect, and get a nudge to keep a backup.

@@ -24,3 +24,11 @@ test("Auto is suggested after a failure only where it would help", () => {
   assert.equal(advise("auto", seen("auto", 1), now).offerAuto, false);
   assert.match(advise("internet", seen("internet"), now).text, /Connecting/);
 });
+
+test("a work device is never told to use Auto", () => {
+  for (const theirs of ["auto", "internet", "local"] as const) {
+    const advice = advise("internet", seen(theirs, 2), now, true);
+    assert.equal(advice.offerAuto, false);
+    assert.doesNotMatch(advice.text, /you both need Auto|One of you/);
+  }
+});

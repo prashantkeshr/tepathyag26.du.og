@@ -49,7 +49,15 @@ export interface Advice {
 
 const names: Record<NetworkMode, string> = { auto: "Auto", internet: "Internet only", local: "Local only" };
 
-export function advise(mine: NetworkMode, them: Heard | undefined, now = Date.now()): Advice {
+/** `locked` is a work device, where Auto is never suggested to this side. */
+export function advise(mine: NetworkMode, them: Heard | undefined, now = Date.now(), locked = false): Advice {
+  const advice = explain(mine, them, now);
+  if (!locked || !/Auto/.test(advice.text)) return advice;
+  const theyCan = them?.mode === "local" ? " They can switch to Auto." : " Try mobile data or another network.";
+  return { text: `This work device only connects over the internet, and that route isn't working.${theyCan}`, offerAuto: false };
+}
+
+function explain(mine: NetworkMode, them: Heard | undefined, now: number): Advice {
   if (!them || now - them.at > SEEN_FOR_MS) {
     return { text: "Waiting for them to open Telepathy. You'll connect by yourselves when they do.", offerAuto: false };
   }

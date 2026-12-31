@@ -2,7 +2,7 @@
  * or shown, only whether each kind was found. */
 import { BROKERS } from "@/services/signaling/signaling";
 import { iceServers, getTurnServer } from "@/services/webrtc/ice";
-import { networkMode } from "@/services/webrtc/networkMode";
+import { networkMode, workDevice } from "@/services/webrtc/networkMode";
 import { isKept } from "@/services/storage/persist";
 
 export interface CheckResult {
@@ -80,7 +80,9 @@ async function route(): Promise<CheckResult[]> {
         },
     mode === "auto"
       ? { label: "Local network", state: "good", detail: "Auto is on, so it is used when both devices share it." }
-      : { label: "Local network", state: "warn", detail: "Internet only is on. Two devices on the same Wi-Fi may need Auto." },
+      : workDevice()
+        ? { label: "Local network", state: "good", detail: "Off and locked: this is marked as a work device." }
+        : { label: "Local network", state: "warn", detail: "Internet only is on. Two devices on the same Wi-Fi may need Auto." },
   ];
   if (getTurnServer()) {
     results.push(

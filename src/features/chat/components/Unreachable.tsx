@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
 import { advise, heardFrom, subscribeReach } from "@/services/contacts/reachability";
 import { reconnectContacts, rebuildConnections } from "@/services/contacts/contacts";
-import { networkMode, setNetworkMode } from "@/services/webrtc/networkMode";
+import { networkMode, setNetworkMode, workDevice } from "@/services/webrtc/networkMode";
 
 /** What is stopping this contact from connecting, and what to do about it. */
 export function Unreachable({ contactId }: { contactId: string }) {
@@ -22,7 +22,7 @@ export function Unreachable({ contactId }: { contactId: string }) {
     return () => clearTimeout(timer);
   }, [retrying]);
 
-  const advice = advise(networkMode(), them);
+  const advice = advise(networkMode(), them, Date.now(), workDevice());
   const retry = () => {
     setRetrying(true);
     reconnectContacts(true);
@@ -31,6 +31,7 @@ export function Unreachable({ contactId }: { contactId: string }) {
   return (
     <div role="status" className="space-y-1.5 border-b border-border px-4 py-2 text-center text-[12px] text-text-secondary">
       <p>Not connected. {advice.text}</p>
+      {advice.offerAuto && <p className="text-text-tertiary">Auto lets Telepathy reach devices on this network. At work, check that's allowed.</p>}
       <div className="flex flex-wrap items-center justify-center gap-3">
         {advice.offerAuto && (
           <Button
