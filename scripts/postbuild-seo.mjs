@@ -98,6 +98,23 @@ function noscriptBody(route) {
   return `<noscript><main style="font-family:system-ui,sans-serif;max-width:40rem;margin:2rem auto;padding:0 1rem;line-height:1.6"><h1>${esc(h1)}</h1><p>${esc(route.description)}</p><p>Telepathy needs JavaScript and WebRTC to connect you with other people directly in your browser. It has no accounts and no message servers.</p>${faq}<nav aria-label="Telepathy pages"><ul>${links}</ul></nav></main></noscript>`;
 }
 
+const list = (items) => `<ul>${items.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>`;
+
+// The home page's text as it is before any script runs, for readers and
+// crawlers that don't run them. React replaces it as soon as the app loads.
+function homeBody(route) {
+  const links = indexable.map((r) => `<li><a href="${r.path}">${esc(r.title.split(/ [|—] /)[0])}</a></li>`).join("");
+  return `<main style="font-family:system-ui,sans-serif;max-width:40rem;margin:2rem auto;padding:0 1rem;line-height:1.6"><h1>${esc(H1["/"])}</h1><p>${esc(route.description)}</p><h2>How connecting works</h2>${list([
+    "Show your QR code, or send your code or invite link to the person you want to talk to.",
+    "They scan it, type the code or paste the link. You check that the safety code matches and accept them.",
+    "You become contacts, and reconnect by yourselves whenever you both have Telepathy open.",
+  ])}<h2>What you can do</h2>${list([
+    "Send text messages, voice notes and files directly between your devices.",
+    "Make voice and video calls, and share your screen.",
+    "Start group chats and group calls with your contacts, and post status updates.",
+  ])}<h2>Privacy and limits</h2><p>There is no account to create and no message server. Your profile, chats and contacts are stored in your own browser, and you can back them up or delete them. Public servers only pass the encrypted details your devices need to find each other. Both people need Telepathy open to connect, and some networks do not allow a direct connection.</p><nav aria-label="Telepathy pages"><ul>${links}</ul></nav></main>`;
+}
+
 function render(route, { canonical = true, title = route.title, robots } = {}) {
   let html = template;
   const url = urlFor(route.path);
@@ -115,7 +132,8 @@ function render(route, { canonical = true, title = route.title, robots } = {}) {
   html = swap(html, /<meta name="twitter:description"[^>]*>/, `<meta name="twitter:description" content="${esc(route.description)}" />`, "twitter:description");
   html = swap(html, /<meta name="twitter:url"[^>]*>/, `<meta name="twitter:url" content="${url}" />`, "twitter:url");
   html = swap(html, /<!--SEO_JSONLD-->/, route.noindex ? "" : jsonLd(route), "JSON-LD marker");
-  html = swap(html, /<div id="root"><\/div>/, `<div id="root"></div>\n    ${noscriptBody(route)}`, "root div");
+  const body = route.path === "/" ? `<div id="root">${homeBody(route)}</div>` : `<div id="root"></div>\n    ${noscriptBody(route)}`;
+  html = swap(html, /<div id="root"><\/div>/, body, "root div");
   return html;
 }
 
