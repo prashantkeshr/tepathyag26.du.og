@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
 import { advise, heardFrom, subscribeReach } from "@/services/contacts/reachability";
 import { reconnectContacts } from "@/services/contacts/contacts";
-import { networkMode, workDevice } from "@/services/webrtc/networkMode";
+import { networkBeta, networkMode, workDevice } from "@/services/webrtc/networkMode";
 
 /** What is stopping this contact from connecting, and what to do about it. */
 export function Unreachable({ contactId }: { contactId: string }) {
@@ -22,7 +22,7 @@ export function Unreachable({ contactId }: { contactId: string }) {
     return () => clearTimeout(timer);
   }, [retrying]);
 
-  const advice = advise(networkMode(), them, Date.now(), workDevice());
+  const advice = advise(networkMode(), them, Date.now(), !networkBeta() || workDevice());
   const retry = () => {
     setRetrying(true);
     reconnectContacts(true);

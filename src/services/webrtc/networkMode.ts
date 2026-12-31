@@ -21,10 +21,18 @@ export function setWorkDevice(on: boolean) {
   listeners.forEach((l) => l());
 }
 
+/** Auto and Local only are a beta, off unless switched on. */
+export const networkBeta = () => getPref("network-beta", "off") === "on";
+
+export function setNetworkBeta(on: boolean) {
+  setPref("network-beta", on ? "on" : "off");
+  listeners.forEach((l) => l());
+}
+
 /** Internet only unless chosen otherwise: some workplaces don't allow web
  * pages to connect to other machines on the office network. */
 export function networkMode(): NetworkMode {
-  if (workDevice()) return "internet";
+  if (workDevice() || !networkBeta()) return "internet";
   const saved = getPref("network", "");
   if ((NETWORK_MODES as readonly string[]).includes(saved)) return saved as NetworkMode;
   return "internet";

@@ -1,14 +1,20 @@
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useLocation } from "react-router-dom";
 import { ChevronDown, SlidersHorizontal } from "lucide-react";
 import { Card } from "@/components/ui/Card";
+import { useToast } from "@/components/ui/Toast";
 import { NetworkModePicker } from "@/features/connect/NetworkModePicker";
+import { rebuildConnections } from "@/services/contacts/contacts";
+import { networkBeta, setNetworkBeta, subscribeNetwork } from "@/services/webrtc/networkMode";
+import { Toggle } from "./Toggle";
 import { WorkDeviceToggle } from "./WorkDeviceToggle";
 
 /** Closed unless asked for: almost nobody needs to change how they connect. */
 export function AdvancedSettings() {
   const { hash } = useLocation();
+  const { show } = useToast();
   const [shown, setShown] = useState(hash === "#advanced");
+  const beta = useSyncExternalStore(subscribeNetwork, networkBeta);
 
   return (
     <Card className="p-4" id="advanced">
@@ -19,11 +25,22 @@ export function AdvancedSettings() {
       </button>
       {shown && (
         <div className="mt-3 space-y-2">
-          <p className="text-xs text-text-tertiary">
-            Internet only is the normal choice. Both people should choose the same one. Other choices use your local network, so at work check that's allowed.
-          </p>
-          <NetworkModePicker />
-          <WorkDeviceToggle />
+          <Toggle
+            label="Local network connections (beta)"
+            hint="Off: Telepathy connects over the internet only. Turn on to try Auto and Local only."
+            initial={beta}
+            onChange={(on) => {
+              setNetworkBeta(on);
+              if (!rebuildConnections()) show("This applies to connections after your call ends.", "info");
+            }}
+          />
+          {beta && (
+            <>
+              <p className="text-xs text-text-tertiary">Both people should choose the same mode. At work, check that using the local network is allowed.</p>
+              <NetworkModePicker />
+              <WorkDeviceToggle />
+            </>
+          )}
         </div>
       )}
     </Card>

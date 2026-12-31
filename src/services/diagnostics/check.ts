@@ -82,7 +82,7 @@ async function route(): Promise<CheckResult[]> {
       ? { label: "Local network", state: "good", detail: "Auto is on, so it is used when both devices share it." }
       : workDevice()
         ? { label: "Local network", state: "good", detail: "Off and locked: this is marked as a work device." }
-        : { label: "Local network", state: "warn", detail: "Internet only is on. Two devices on the same Wi-Fi may need Auto, under Advanced settings." },
+        : { label: "Local network", state: "good", detail: "Not used: Telepathy is connecting over the internet only." },
   ];
   if (getTurnServer()) {
     results.push(

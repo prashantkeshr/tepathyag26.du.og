@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { FakePeer, FakeChannel } from "./fakeRtc.mjs";
 import { WebRTCService } from "@/services/webrtc/WebRTCService";
-import { filterRoutes, networkMode, setNetworkMode, setWorkDevice } from "@/services/webrtc/networkMode";
+import { filterRoutes, networkMode, setNetworkBeta, setNetworkMode, setWorkDevice } from "@/services/webrtc/networkMode";
 
 globalThis.RTCPeerConnection = FakePeer as never;
 
@@ -55,7 +55,17 @@ test("internet only is the default, even if the old local network switch was on"
   localStorage.clear();
 });
 
+test("everything is internet only until the beta is switched on", () => {
+  localStorage.clear();
+  setNetworkMode("auto");
+  assert.equal(networkMode(), "internet");
+  assert.equal(routes(), "v=0\r\n" + line("203.0.113.5", "srflx"));
+  setNetworkBeta(true);
+  assert.equal(networkMode(), "auto");
+});
+
 test("each network mode keeps only its own routes", () => {
+  setNetworkBeta(true);
   setNetworkMode("auto");
   assert.equal(routes(), "v=0\r\n" + lan + internet);
   setNetworkMode("internet");
@@ -66,6 +76,7 @@ test("each network mode keeps only its own routes", () => {
 });
 
 test("a work device never offers or accepts a local address", () => {
+  setNetworkBeta(true);
   setNetworkMode("auto");
   setWorkDevice(true);
   assert.equal(networkMode(), "internet");
